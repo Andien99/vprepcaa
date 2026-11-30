@@ -45,6 +45,16 @@ API: `GET /api/v1/me` (profile, classes; also claims email-list classes), `PUT /
 
 API: `GET /api/v1/practice/session`, `GET /api/v1/questions/:id/image`, `GET /api/v1/questions/:id/solution`, `POST /api/v1/attempts`, `POST /api/v1/assignments/:id/submit` (`worker/src/lib/practice.js`). Images and solutions come from the private R2 bucket, only to students who can see the question; solutions stay hidden while homework holding the question keeps them hidden.
 
+## Bound reference
+
+Students keep the questions they want in the exam room in a printable bound reference.
+
+- **Adding:** "Add to bound reference" on any question in practice. One tap, no choices: the question files itself under its study design area with its name as the title, and the working space goes with it (a cropped picture, kept up to date as they write). Only in subjects whose exams allow one: General Mathematics (both exams), Mathematical Methods and Specialist Mathematics (Exam 2 only). A Methods Exam 1 question can still be added for revision and is flagged.
+- **`/reference/`:** the questions by section on the left (move, edit title, section, note and what prints, remove with undo) and a print preview at real page size on the right: full page (with room for notes), two columns, cards or summary; A4 or A5; flow sections on or start each on a new page; contents page; section tabs; a size for all questions, and each question resizes from its corners or with + and −. Hover a solution, note or working to remove it from that question. Pages are filled by measuring the real content, so nothing is cropped; cards shrink to fit and anything too big for a page says so.
+- **Printing:** "Print or save as PDF" prints just the pages at their real size (choose "Save as PDF" as the printer for a file). Solutions print once the question has been answered, and not while homework holds them back.
+
+API (`worker/src/lib/reference.js`): `GET /api/v1/reference?subject=GEN34`, `GET /api/v1/reference/ids?subject=`, `POST /api/v1/reference/items`, `PATCH|DELETE /api/v1/reference/items/:id`, `PUT|GET /api/v1/reference/items/:id/working`, `PUT /api/v1/reference/settings?subject=`. Tables: [docs/database.md](docs/database.md#bound-reference-migration-0010). Tests: `npm run test:reference`.
+
 ## Question bank
 
 `/bank/` is the Notion question database rebuilt for the app: every question in a colour-coded table with its Notion name, question type, study design area, paper, format, marks, difficulty, state average and how often it is examined. Group by area, type, paper, difficulty or chapter; filter by area, type, year, exam, format and difficulty; sort any column. Clicking a row opens the question image and its worked solution.

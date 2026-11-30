@@ -36,7 +36,7 @@ const fail = (/** @type {number} */ status, /** @type {string} */ code) => {
  * @typedef {{ id: string, title: string, classId: string, dueAt: number | null, allowLate: number, solutionsVisibility: string, status: string, submissionId: string | null, submissionStatus: string | null }} HomeworkRef
  */
 
-const QUESTION_COLS = `q.id, q.subject_id AS subjectId, q.school_id AS schoolId, q.source_ref AS ref, q.marks, q.format, q.correct_option AS correctOption,
+const QUESTION_COLS = `q.id, q.subject_id AS subjectId, q.school_id AS schoolId, q.source_ref AS ref, q.exam, q.marks, q.format, q.correct_option AS correctOption,
   q.image_key AS imageKey, q.solution_key AS solutionKey, q.difficulty, q.state_pct_correct AS statePct, q.is_active AS isActive,
   t.id AS topicId, t.title AS topic, t.chapter_id AS chapterId,
   (SELECT x.question_type_id FROM question_type_tags x WHERE x.question_id = q.id AND x.is_primary = 1) AS typeId`;
@@ -101,6 +101,7 @@ function questionView(/** @type {any} */ q) {
     id: q.id,
     ref: q.ref,
     subjectId: q.subjectId,
+    exam: q.exam ?? null,
     marks: q.marks,
     format: q.format,
     options: q.format === 'multiple_choice' ? optionsFor(q.subjectId) : null,

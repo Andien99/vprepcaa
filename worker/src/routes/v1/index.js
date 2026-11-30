@@ -7,6 +7,7 @@ import { makeJoinCookie, clearJoinCookie, readJoinCode } from '../../lib/join-co
 import { buildDashboard } from '../../lib/dashboard.js';
 import { buildSession, questionAccess, getSolution, recordAttempt, submitHomework, PracticeError } from '../../lib/practice.js';
 import { getProfile, saveProfile, claimInvites, listInvites, addInvites, removeInvite, ProfileError } from '../../lib/profile.js';
+import { listReference, referenceIds, addItem, updateItem, removeItem, saveWorking, getWorking, saveSettings, ReferenceError } from '../../lib/reference.js';
 import { bankSubjects, bankMeta, bankQuestions, setStar, updateQuestion, saveSolution, saveImage, createPaper, createQuestion, createType, updateType, mergeType, updateArea, BankError } from '../../lib/bank.js';
 
 /**
@@ -199,6 +200,49 @@ v1.post('/bank/types', sameOrigin, requireUser, bank(async (c) => createType(c.e
 v1.patch('/bank/types/:id', sameOrigin, requireUser, bank(async (c) => updateType(c.env.DB, c.var.user, c.req.param('id'), await body(c))));
 v1.post('/bank/types/:id/merge', sameOrigin, requireUser, bank(async (c) => mergeType(c.env.DB, c.var.user, c.req.param('id'), (await body(c)).into)));
 v1.patch('/bank/areas/:id', sameOrigin, requireUser, bank(async (c) => updateArea(c.env.DB, c.var.user, c.req.param('id'), await body(c))));
+
+// ---- Bound reference -----------------------------------------------------------------
+// A student's questions for the exam room: added from the practice screen with one tap,
+// laid out and printed from /reference/ (worker/src/lib/reference.js).
+
+/** Runs a bound reference handler, turning ReferenceError into a JSON error response. */
+const ref = (/** @type {(c: any) => Promise<any>} */ fn) => async (/** @type {any} */ c) => {
+  try {
+    c.header('Cache-Control', 'no-store');
+    return c.json(await fn(c));
+  } catch (e) {
+    if (e instanceof ReferenceError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
+    throw e;
+  }
+};
+
+/** The reference for a subject: questions by study design area, and the print settings. */
+v1.get('/reference', requireUser, ref((c) => listReference(c.env.DB, c.var.user, c.req.query('subject') ?? '')));
+/** Which questions are already in the reference (the practice screen's button). */
+v1.get('/reference/ids', requireUser, ref((c) => referenceIds(c.env.DB, c.var.user, c.req.query('subject') ?? '')));
+/** One-tap add: { questionId }. Already there -> returns it (created: false). */
+v1.post('/reference/items', sameOrigin, requireUser, ref(async (c) => addItem(c.env.DB, c.var.user, await body(c))));
+/** Title, area, note, what prints, size, or move up/down. */
+v1.patch('/reference/items/:id', sameOrigin, requireUser, ref(async (c) => updateItem(c.env.DB, c.var.user, c.req.param('id'), await body(c))));
+v1.delete('/reference/items/:id', sameOrigin, requireUser, ref((c) => removeItem(c.env, c.var.user, c.req.param('id'))));
+/** A PNG snapshot of the student's working for this question. */
+v1.put(
+  '/reference/items/:id/working',
+  sameOrigin,
+  requireUser,
+  ref(async (c) => saveWorking(c.env, c.var.user, c.req.param('id'), await c.req.arrayBuffer(), c.req.header('Content-Type') ?? '')),
+);
+v1.get('/reference/items/:id/working', requireUser, async (c) => {
+  try {
+    const obj = await getWorking(c.env, c.var.user, c.req.param('id'));
+    return new Response(obj.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-cache', ETag: obj.httpEtag } });
+  } catch (e) {
+    if (e instanceof ReferenceError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
+    throw e;
+  }
+});
+/** Print layout for a subject (layout, paper, flow, contents, tabs, size, what prints). */
+v1.put('/reference/settings', sameOrigin, requireUser, ref(async (c) => saveSettings(c.env.DB, c.var.user, c.req.query('subject') ?? '', await body(c))));
 
 // ---- Joining a class with a code ------------------------------------------
 

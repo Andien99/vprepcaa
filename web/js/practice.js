@@ -5,7 +5,7 @@
 // mark it" shows each part's solution with a mark stepper underneath.
 import { initHeader } from './header.js';
 import { renderMarkdown, typeset } from './md.js';
-import { InkPad } from './ink.js';
+import { InkPad, inkSnapshot } from './ink.js';
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const esc = (/** @type {unknown} */ s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -22,6 +22,12 @@ let idx = 0;
 const st = new Map();
 /** @type {InkPad | null} */ let pad = null;
 let finished = false;
+/** Bound reference: is it allowed for this subject, and which questions are in it (question id -> item id). */
+const REFS = { allowed: false, rule: '', exams: /** @type {string[]} */ ([]), ids: /** @type {Map<string, string>} */ (new Map()) };
+/** What was last uploaded as each question's working (so unchanged working isn't sent again). */
+const refSig = new Map();
+const BOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/></svg>';
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
 const state = (/** @type {string} */ id) => {
   if (!st.has(id)) st.set(id, { elapsed: 0 });
@@ -30,9 +36,16 @@ const state = (/** @type {string} */ id) => {
 const isHw = () => !!S?.assignment;
 const hwOpen = () => isHw() && !S.assignment.submitted;
 
-function toast(/** @type {string} */ text, ok = true) {
+function toast(/** @type {string} */ text, ok = true, /** @type {{ href: string, label: string } | null} */ link = null) {
   const b = $('banner');
   b.textContent = text;
+  if (link) {
+    const a = document.createElement('a');
+    a.href = link.href;
+    a.textContent = link.label;
+    a.className = 'toast-link';
+    b.append(' ', a);
+  }
   b.classList.toggle('banner-error', !ok);
   b.hidden = false;
   clearTimeout(/** @type {any} */ (toast).t);
@@ -101,10 +114,12 @@ function renderQuestion() {
       ${it.kind ? `<span class="tg ${esc(it.kind)}">${KIND[it.kind] ?? esc(it.kind)}</span>` : ''}
       ${it.difficulty ? `<span class="diff ${esc(it.difficulty)}">${esc(it.difficulty)}</span>` : ''}
       <span class="grow"></span>
+      ${REFS.allowed ? `<button type="button" class="refbtn ${REFS.ids.has(it.id) ? 'on' : ''}" id="addref" ${REFS.ids.has(it.id) ? 'title="Change how it appears in your bound reference"' : ''}>${REFS.ids.has(it.id) ? `${TICK}In bound reference` : `${BOOK}Add to bound reference`}</button>` : ''}
       <span class="zoom" aria-label="Zoom"><button type="button" data-z="-1" aria-label="Zoom out">−</button><output id="zoomv">${Math.round(zoom * 100)}%</output><button type="button" data-z="1" aria-label="Zoom in">+</button></span>
     </div>
     ${it.topic ? `<div class="muted small" style="margin:-4px 0 8px">${esc(it.topic)}${it.statePct != null ? ` · ${it.statePct}% of students got full marks` : ''}</div>` : ''}
     <div class="qimg" id="qimg" style="--zoom:${zoom}">${it.image ? `<img src="${esc(it.image)}" alt="Question ${esc(it.ref)}">` : '<div class="noimg">No image for this question yet.</div>'}</div>`;
+  $('addref')?.addEventListener('click', () => addToReference(it));
   $('qcard').querySelectorAll('[data-z]').forEach((/** @type {HTMLElement} */ b) =>
     b.addEventListener('click', () => {
       const z = Math.min(3, Math.max(0.5, Number(sessionStorage.getItem('pp-zoom') ?? '1') + Number(b.dataset.z) * 0.25));
@@ -321,6 +336,8 @@ async function submitWritten(/** @type {any} */ it, /** @type {any} */ s) {
   if (s.saving) return;
   const r = await postAttempt(it, s, { partMarks: s.partMarks });
   if (r) s.marking = false;
+  if (pad) s.ink = pad.value;
+  syncWorking(it);
   renderSetbar();
   renderAnswer();
 }
@@ -335,6 +352,7 @@ function go(/** @type {number} */ i) {
     cur.shownAt = undefined;
   }
   if (pad) cur.ink = pad.value;
+  syncWorking(S.items[idx]);
   finished = false;
   idx = Math.max(0, Math.min(S.items.length - 1, i));
   state(S.items[idx].id).shownAt = performance.now();
@@ -397,6 +415,56 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Enter' && document.getElementById('check') && !(/** @type {HTMLButtonElement} */ ($('check')).disabled)) $('check').click();
 });
 
+// ---- Bound reference ---------------------------------------------------------------------------
+// One tap files the question in the student's bound reference (under its study design area,
+// titled with its name). Their working space goes with it and stays up to date.
+
+async function loadRefs() {
+  if (!S?.subject?.code) return;
+  const { status, data } = await api(`/api/v1/reference/ids?subject=${encodeURIComponent(S.subject.code)}`);
+  if (status !== 200 || !data.allowed) return;
+  Object.assign(REFS, { allowed: true, rule: data.rule, exams: data.exams, ids: new Map(data.items.map((/** @type {any} */ x) => [x.questionId, x.id])) });
+}
+
+const refUrl = (/** @type {string | undefined} */ itemId) => `/reference/?subject=${encodeURIComponent(S.subject.code)}${itemId ? `&item=${encodeURIComponent(itemId)}` : ''}`;
+
+async function addToReference(/** @type {any} */ it) {
+  const have = REFS.ids.get(it.id);
+  if (have) {
+    location.href = refUrl(have);
+    return;
+  }
+  const btn = $('addref');
+  if (btn) btn.disabled = true;
+  const { status, data } = await api('/api/v1/reference/items', { method: 'POST', body: JSON.stringify({ questionId: it.id }) });
+  if (status !== 200) {
+    if (btn) btn.disabled = false;
+    return toast(data.error === 'not_allowed_for_subject' ? "This subject's exams don't allow a bound reference." : 'Could not add it. Check your connection and try again.', false);
+  }
+  REFS.ids.set(it.id, data.item.id);
+  if (S.items[idx] === it) {
+    if (pad) state(it.id).ink = pad.value;
+    renderQuestion();
+  }
+  await syncWorking(it);
+  const examNote = data.item.examAllowed ? '' : ` ${REFS.rule.replace(/\.$/, '')}, so this one is for revision.`;
+  toast(`Added to your bound reference.${examNote}`, true, { href: refUrl(data.item.id), label: 'Edit' });
+}
+
+/** Uploads the question's working to the bound reference if it changed. */
+async function syncWorking(/** @type {any} */ it) {
+  const itemId = it && REFS.ids.get(it.id);
+  if (!itemId) return;
+  const strokes = (S.items[idx] === it && pad ? pad.value : state(it.id).ink) ?? [];
+  const sig = `${strokes.length}:${strokes.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.p.length, 0)}`;
+  if (!strokes.length || refSig.get(it.id) === sig) return;
+  refSig.set(it.id, sig);
+  const snap = await inkSnapshot(strokes);
+  if (!snap) return;
+  const res = await fetch(`/api/v1/reference/items/${encodeURIComponent(itemId)}/working`, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'image/png' }, body: snap.blob }).catch(() => null);
+  if (!res?.ok) refSig.delete(it.id);
+}
+
 // ---- Start ------------------------------------------------------------------------------------
 
 async function load(/** @type {number | null} */ at = null) {
@@ -411,6 +479,7 @@ async function load(/** @type {number | null} */ at = null) {
     return;
   }
   S = data;
+  await loadRefs();
   if (!S.items.length) {
     $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="/student/">← Dashboard</a><div class="ti"><h1>${esc(S.title)}</h1><div class="sub">Nothing to do here right now.</div></div>`;
     $('qcard').innerHTML = `<div class="empty">${S.mode === 'fix' ? 'No questions to fix. Nice work.' : 'No questions in this set yet.'}</div>`;

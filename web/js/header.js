@@ -30,6 +30,13 @@ export function renderAccountNav(me) {
     avatar.append(img);
   } else avatar.textContent = first.charAt(0).toUpperCase();
   nav.append(name, avatar);
+  if (me.role === 'student' && !location.pathname.startsWith('/reference')) {
+    const r = document.createElement('a');
+    r.className = 'btn btn-header btn-secondary';
+    r.href = '/reference/';
+    r.textContent = 'Bound reference';
+    nav.prepend(r);
+  }
   if (!location.pathname.startsWith('/bank')) {
     const b = document.createElement('a');
     b.className = 'btn btn-header btn-secondary';
