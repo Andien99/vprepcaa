@@ -31,6 +31,11 @@ async function main() {
   const p = me.profile;
   const student = me.role === 'student';
   const editing = p.onboarded;
+  // New students meet Wattle, their study buddy, instead of this form.
+  if (student && !editing) {
+    location.replace(`/welcome/buddy/${location.search}`);
+    return;
+  }
 
   // Names: what they saved, else Google's name split at the last space.
   const g = (me.name || '').trim().split(/\s+/);
