@@ -80,7 +80,7 @@
 .flame { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-right: 6px; }
 .flame svg { width: 60px; height: 72px; image-rendering: pixelated; }
 .flame b { font-family: var(--f-display); font-size: 1.8rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.flame span { font-family: var(--f-pixel); font-size: .82rem; color: var(--ink-2); }
+.flame span { font-family: var(--f-display); font-size: .82rem; color: var(--ink-2); }
 .flame.cold svg { filter: grayscale(1) opacity(.45); }
 @media (max-width: 520px) { .dhero { grid-template-columns: minmax(0, 1fr); } .flame { flex-direction: row; justify-content: flex-start; padding: 0; gap: 8px; } .flame svg { width: 32px; height: 38px; } .flame b { font-size: 1.3rem; } }
 
@@ -131,7 +131,7 @@
 .bar > i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
 
 /* ---------- Progress and chapters ---------- */
-.ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-family: var(--f-pixel); font-weight: 600; font-size: .74rem; flex: none; }
+.ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-family: var(--f-display); font-weight: 600; font-size: .74rem; flex: none; }
 .ico.GEN34 { background: var(--blue-soft); color: var(--blue); }
 .ico.MM34 { background: var(--accent-soft); color: var(--accent); }
 .ico.CHEM34 { background: var(--amber-soft); color: var(--amber); }
