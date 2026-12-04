@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" href="/favicon.png">
 <title>Meet your study buddy | vprepcaa</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1435,7 +1435,7 @@ import { getMe, listSubjects, saveProfile } from '/js/api/client.js';
   /* ---------- who is signed in ---------- */
   const boot = (async () => {
     const me = await getMe().catch(() => null);
-    if (!me) { location.replace('/signin'); return new Promise(() => {}); }
+    if (!me) { location.replace('/'); return new Promise(() => {}); }
     if (me.role !== 'student' || me.profile?.onboarded) { location.replace('/welcome/' + location.search); return new Promise(() => {}); }
     const p = me.profile ?? {}, g = (me.name || '').trim().split(/\s+/);
     nameIn.value = p.firstName ?? (g.length > 1 ? g.slice(0, -1).join(' ') : g[0] ?? '');

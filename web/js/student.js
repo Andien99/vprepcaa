@@ -353,7 +353,7 @@ function renderClasses(classes) {
     meta.textContent = `${c.subjectName} · ${c.academicYear} · ${c.myRole === 'teacher' ? `Teacher · ${c.studentCount ?? 0} student${c.studentCount === 1 ? '' : 's'}` : 'Student'}`;
     li.append(title, meta);
     if (c.myRole === 'teacher' && c.joinCode) {
-      const link = `${location.origin}/signin?code=${c.joinCode}`;
+      const link = `${location.origin}/?code=${c.joinCode}`;
       const share = document.createElement('div');
       share.className = 'share';
       const code = document.createElement('code');
@@ -406,7 +406,7 @@ let me = null;
 async function refresh() {
   me = await getMe();
   if (!me) {
-    location.replace('/signin');
+    location.replace('/');
     return null;
   }
   // New accounts fill in their profile first.

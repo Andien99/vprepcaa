@@ -1,6 +1,6 @@
 /* vprepcaa: the Pixel Practice look. White sheets on white paper, navy ink, petrol
-   accent, red marking pen; Schibsted Grotesk headings, Source Sans 3 body, Pixelify
-   Sans for the brand and small pixel touches. Subject colours: General blue,
+   accent, red marking pen; Schibsted Grotesk headings, Source Sans 3 body, Instrument Serif
+   for the brand wordmark. Subject colours: General blue,
    Methods petrol, Chemistry amber. */
 :root {
   color-scheme: light;
@@ -14,7 +14,7 @@
   --f-display: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
   --f-body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --f-pixel: "Pixelify Sans", ui-monospace, monospace;
+  --f-brand: "Instrument Serif", Georgia, "Times New Roman", serif;
   /* Old names, kept so nothing breaks */
   --navy: var(--ink); --navy-2: #1f3554; --teal: var(--accent); --teal-dark: var(--accent-dark);
   --muted: var(--ink-2); --line: var(--rule); --bg: var(--paper); --error: var(--red); --ok-bg: var(--accent-soft); --ok-ink: var(--accent-dark);
@@ -42,11 +42,11 @@ footer { text-align: center; padding: 1.5rem; font-size: .9rem; color: var(--ink
 
 /* Header: pixel brand left, account top right, white like Pixel Practice */
 .site-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: rgba(255, 255, 255, .96); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rule); padding: .6rem max(1rem, env(safe-area-inset-left)); min-height: 3.6rem; }
-.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-family: var(--f-pixel); font-weight: 600; font-size: 1.35rem; letter-spacing: .01em; }
-.brand img { width: 26px; height: 19px; image-rendering: pixelated; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-family: var(--f-brand); font-weight: 400; font-size: 1.6rem; letter-spacing: .01em; }
+.brand img { width: 34px; height: 34px; object-fit: contain; -webkit-user-drag: none; user-select: none; }
 #account-nav { display: flex; align-items: center; gap: .6rem; }
 .nav-name { color: var(--ink-2); font-size: .95rem; font-weight: 600; }
-.avatar { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); background: var(--accent-soft); color: var(--ink); display: inline-grid; place-items: center; font-family: var(--f-pixel); font-weight: 600; overflow: hidden; flex: none; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); background: var(--accent-soft); color: var(--ink); display: inline-grid; place-items: center; font-family: var(--f-display); font-weight: 600; overflow: hidden; flex: none; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 .btn-header { padding: .45rem 1rem; }
 

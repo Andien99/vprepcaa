@@ -55,7 +55,7 @@ function toast(/** @type {string} */ text, ok = true, /** @type {{ href: string,
 async function api(/** @type {string} */ path, /** @type {RequestInit} */ init = {}) {
   const res = await fetch(path, { credentials: 'same-origin', ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) } });
   if (res.status === 401) {
-    location.replace(`/signin?next=${encodeURIComponent(location.pathname + location.search)}`);
+    location.replace(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
     throw new Error('signed_out');
   }
   const data = await res.json().catch(() => ({}));

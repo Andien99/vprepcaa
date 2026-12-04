@@ -24,7 +24,7 @@ function nextPage() {
 async function main() {
   const me = await getMe().catch(() => null);
   if (!me) {
-    location.replace('/signin');
+    location.replace('/');
     return;
   }
   renderAccountNav(me);

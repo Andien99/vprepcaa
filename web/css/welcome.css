@@ -5,7 +5,7 @@ body.grid-paper { background-color: #fff; background-image: linear-gradient(var(
 .welcome h1 { font-size: 1.75rem; margin: .25rem 0 .1rem; }
 .steps { list-style: none; display: flex; gap: .5rem; padding: 0; margin: 0 0 .25rem; font-size: .9rem; font-weight: 650; color: var(--ink-3); }
 .steps li { display: inline-flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--rule); border-radius: 999px; padding: 3px 12px 3px 4px; }
-.steps li b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--grid); font-family: var(--f-pixel); font-weight: 600; font-size: .85rem; }
+.steps li b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--grid); font-family: var(--f-display); font-weight: 600; font-size: .85rem; }
 .steps li.on { color: var(--ink); border-color: var(--ink); }
 .steps li.on b { background: var(--ink); color: #fff; }
 .steps li.done b { background: var(--green); color: #fff; }

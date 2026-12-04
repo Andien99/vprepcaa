@@ -2,62 +2,202 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>vprepcaa: VCAA exam practice</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>vprepcaa: practise like it's exam day</title>
 <meta name="description" content="Free VCAA past-exam practice for Victorian secondary school students, with progress tracking for students and teachers.">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Pixelify+Sans:wght@500;600&family=Schibsted+Grotesk:wght@500;650;700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/css/site.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/css/home.css">
 </head>
 <body>
-<header class="site-header">
-  <a class="brand" href="/"><img src="/favicon.svg" alt="" width="26" height="19">vprepcaa</a>
-  <nav id="account-nav" aria-label="Account"><a class="btn btn-header" href="/signin">Sign in</a></nav>
-</header>
 
-<section class="hero">
-  <div class="hero-inner">
-    <div class="hero-copy">
-      <h1>VCAA exam practice for Victorian students</h1>
-      <p class="lead">Work through past VCAA exam questions by topic, mark your own work, and see which areas need more practice. Teachers see how their classes are going and set work.</p>
+<section class="hero" id="top">
+
+  <div class="clouds" aria-hidden="true">
+    <div class="cloud" style="left:-6%;  bottom:-4%; width:46%; height:62%; --d:80s; --dx:50px;  --delay:.15s"></div>
+    <div class="cloud" style="left:24%;  bottom:-14%; width:40%; height:56%; --d:65s; --dx:-40px; --delay:.3s"></div>
+    <div class="cloud" style="right:-8%; bottom:-6%; width:48%; height:70%; --d:90s; --dx:-60px; --delay:.2s"></div>
+    <div class="cloud" style="right:18%; bottom:8%;  width:22%; height:30%; --d:55s; --dx:70px;  --delay:.45s; filter:blur(10px)"></div>
+    <div class="cloud" style="left:12%;  bottom:14%; width:18%; height:24%; --d:60s; --dx:-50px; --delay:.5s;  filter:blur(12px)"></div>
+  </div>
+
+  <div class="float-layer" aria-hidden="true">
+    <div class="fly f-paper" data-depth="18">
+      <div class="enter" style="--r:-12deg; --fx:-140px; --fy:80px; --delay:2.15s">
+        <div class="bob" style="--bob:7s">
+          <div class="card paper">
+            <div class="k">VCAA</div>
+            <div class="t">General Mathematics</div>
+            <div class="y">Exam 2 · 2024</div>
+            <svg viewBox="0 0 80 34" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round">
+              <path d="M2 32 H78 M4 30 V2" opacity=".55"/>
+              <path d="M6 28 C 22 26, 30 8, 44 10 S 66 22, 76 4"/>
+              <circle cx="44" cy="10" r="2.2" fill="#fff"/>
+            </svg>
+          </div>
+        </div>
+      </div>
     </div>
-    <form id="join-form" class="card join-card" novalidate>
-      <h2>Join your class</h2>
-      <p>Enter the class code from your teacher.</p>
-      <label class="sr-only" for="join-code">Class code</label>
-      <input id="join-code" class="code-input" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="e.g. K7Q3MZ" required>
-      <button class="btn btn-block" type="submit">Join class</button>
-      <p id="join-message" class="form-message" role="alert"></p>
-      <p id="have-account" class="muted small">No code yet, or already have an account? <a href="/signin">Sign in with Google</a></p>
-    </form>
+
+    <div class="fly f-sac" data-depth="10">
+      <div class="enter" style="--r:-5deg; --fx:-160px; --fy:40px; --delay:2.3s">
+        <div class="bob" style="--bob:8s; --bobDelay:-2s">
+          <div class="card sac">
+            <div class="meta">
+              <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M3 1h4l2 2v8H3z"/><path d="M7 1v2h2"/></svg>
+              Practice by topic · Matrices
+            </div>
+            <h4>Matrices: today's set</h4>
+            <ul>
+              <li class="done"><i class="tick on"></i><span>Transition matrices</span></li>
+              <li class="done"><i class="tick on"></i><span>Leslie matrix model</span></li>
+              <li><i class="tick"></i><span>Inverses &amp; determinants</span></li>
+              <li><i class="tick"></i><span>Extended response, Q4</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fly f-formula" data-depth="26">
+      <div class="enter" style="--r:4deg; --fx:-40px; --fy:90px; --delay:2.6s">
+        <div class="bob" style="--bob:5.5s; --bobDelay:-1s">
+          <div class="card formula">u<sub>n+1</sub> = R·u<sub>n</sub> + d</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fly f-stat" data-depth="16">
+      <div class="enter" style="--r:7deg; --fx:150px; --fy:60px; --delay:2.25s">
+        <div class="bob" style="--bob:7.5s; --bobDelay:-3s">
+          <div class="card stat">
+            <div class="thumb">
+              <svg viewBox="0 0 170 76" fill="none">
+                <path d="M6 70 H166 M10 72 V4" stroke="#b9cbe4" stroke-width="1"/>
+                <g fill="#cfe2ff"><rect x="22" y="40" width="16" height="30" rx="2"/><rect x="46" y="26" width="16" height="44" rx="2"/><rect x="94" y="48" width="16" height="22" rx="2"/><rect x="118" y="34" width="16" height="36" rx="2"/><rect x="142" y="52" width="16" height="18" rx="2"/></g>
+                <rect x="70" y="14" width="16" height="56" rx="2" fill="#1570ff"/>
+                <path d="M20 44 L 54 30 L 78 18 L 102 50 L 126 38 L 150 54" stroke="#e2543a" stroke-width="1.6" stroke-dasharray="3 3"/>
+              </svg>
+            </div>
+            <div class="body">
+              <h4>2023 Exam 1 · Q4</h4>
+              <p>Bivariate data: interpreting the coefficient of determination</p>
+              <span class="pct">62% of the state got it right</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fly f-prog" data-depth="12">
+      <div class="enter" style="--r:-4deg; --fx:170px; --fy:30px; --delay:2.45s">
+        <div class="bob" style="--bob:6.5s; --bobDelay:-4s">
+          <div class="card prog">
+            <div class="head">
+              <h4 style="margin:0">My progress</h4>
+              <img src="/logo.png" alt="">
+            </div>
+            <div class="row" style="--delay:2.45s"><span>Recursion</span><div class="bar"><i style="--w:82%"></i></div><span class="n">82%</span></div>
+            <div class="row" style="--delay:2.55s"><span>Matrices</span><div class="bar"><i style="--w:58%"></i></div><span class="n">58%</span></div>
+            <div class="row" style="--delay:2.65s"><span>Networks</span><div class="bar"><i style="--w:31%"></i></div><span class="n">31%</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <header class="top">
+    <a class="brand" href="/" aria-label="vprepcaa home"><img src="/logo.png" alt="" width="44" height="44">vprepcaa</a>
+    <nav id="account-nav" aria-label="Account"><a class="btn btn-header" href="/">Sign in</a></nav>
+  </header>
+
+  <div class="centre">
+    <div class="badge"><span class="dot"></span>VCAA past-exam questions, in one place <span class="pill">Free</span></div>
+
+    <h1 aria-label="Practise like it's exam day.">
+      <span class="w" style="--i:0">Practise</span>
+      <span class="w" style="--i:1">like</span>
+      <span class="w" style="--i:2">it's</span>
+      <span class="w" style="--i:3"><em>exam</em></span>
+      <span class="w" style="--i:4">day.</span>
+    </h1>
+
+    <p class="sub">Past VCAA exam questions by topic, worked solutions and your own progress tracker, free for Victorian students.</p>
+
+    <div class="ask" aria-label="What you can do on vprepcaa">
+      <div class="ask-field">
+        <div class="typed" id="typed" aria-hidden="true"></div>
+      </div>
+      <div class="ask-row">
+        <div class="chips">
+          <a class="chip" data-href="/bank/" href="/bank/">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 1.5h5.5L11 4v8.5H3z"/><path d="M5 7h4M5 9.5h4"/></svg>Question bank
+          </a>
+          <a class="chip" data-href="/practice/?mode=daily" href="/practice/?mode=daily">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2" width="10" height="10" rx="2"/><path d="M4.5 7.2l1.8 1.8 3.4-3.6"/></svg>Daily questions
+          </a>
+          <a class="chip opt" data-href="/student/" href="/student/">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2 12V8M6 12V4M10 12V6"/></svg>My progress
+          </a>
+        </div>
+        <a class="go" data-href="/bank/" href="/bank/">Find questions
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 6h8M7 3l3 3-3 3"/></svg>
+        </a>
+      </div>
+    </div>
+
+    <div class="cta">
+      <p id="message" class="signin-message" role="alert"></p>
+      <a class="btn-main" id="main-cta" data-href="/student/" href="/student/">
+        <span class="g" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+        </span>
+        <span id="main-cta-label">Sign in with Google</span>
+      </a>
+      <form id="join-form" class="join" novalidate>
+        <label for="join-code">Have a class code?</label>
+        <input id="join-code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="K7Q3MZ" required>
+        <button type="submit">Check</button>
+      </form>
+      <div id="class-found" class="class-found" hidden>
+        <p>You're joining <strong id="class-name"></strong><span id="class-detail"></span>.</p>
+        <button id="join-google" class="btn-main" type="button">Join with Google</button>
+      </div>
+      <p id="join-message" class="join-message" role="alert"></p>
+      <small id="privacy-note">By signing in you agree to how we handle your data in the <a href="/privacy">privacy policy</a>.</small>
+    </div>
   </div>
 </section>
 
-<main>
+<main class="more">
   <div class="features">
     <div class="feature">
+      <div class="ico"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2h7l3 3v11H4z"/><path d="M7 9h5M7 12h5"/></svg></div>
       <h3>Practise by topic</h3>
       <p>Past VCAA questions grouped by topic and question type, from General Mathematics, Mathematical Methods and Chemistry.</p>
     </div>
     <div class="feature">
+      <div class="ico"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9a6 6 0 1 0 2-4.5"/><path d="M3 2v3h3"/></svg></div>
       <h3>Know what to revise</h3>
       <p>Spaced repetition brings back the questions you got wrong, so your revision goes where it's needed.</p>
     </div>
     <div class="feature">
+      <div class="ico"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6.5" cy="6" r="2.5"/><circle cx="12.5" cy="7" r="2"/><path d="M2 15c.5-3 2.3-4.5 4.5-4.5S10.5 12 11 15M11 11c2.5-.5 4.5.8 5 4"/></svg></div>
       <h3>Made for classes</h3>
       <p>Teachers create a class, share its code, and see their students' progress in one place.</p>
     </div>
   </div>
 
-  <h2>Who it is for</h2>
-  <p>Students and teachers at Victorian secondary schools. Students sign in with a Google account, either one from their school or their own, and join their teacher's class with a code.</p>
-  <h2>Status</h2>
-  <p>The site is being rebuilt. Anyone can create an account with Google; students join their class with a code, or are added by their teacher using their email.</p>
-  <p><a href="/privacy">Privacy policy</a></p>
+  <div class="who">
+    <h2>Who it's for</h2>
+    <p>Students and teachers at Victorian secondary schools. Students sign in with a Google account, either one from their school or their own, and join their teacher's class with a code.</p>
+  </div>
 </main>
-<footer>vprepcaa is an independent teaching resource. It is not published or endorsed by the VCAA.</footer>
+
+<footer>vprepcaa is an independent teaching resource. It is not published or endorsed by the VCAA. · <a href="/privacy">Privacy policy</a></footer>
+
 <script type="module" src="/js/home.js"></script>
 </body>
 </html>
