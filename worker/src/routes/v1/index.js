@@ -5,6 +5,7 @@ import { getDb, schema } from '../../db/client.js';
 import { normaliseCode, findClassByCode, enrolStudent, listMyClasses, createClass } from '../../lib/classes.js';
 import { makeJoinCookie, clearJoinCookie, readJoinCode } from '../../lib/join-cookie.js';
 import { buildDashboard } from '../../lib/dashboard.js';
+import { buildClassOverview } from '../../lib/teacher.js';
 import { buildSession, questionAccess, getSolution, recordAttempt, submitHomework, PracticeError } from '../../lib/practice.js';
 import { getProfile, saveProfile, claimInvites, listInvites, addInvites, removeInvite, ProfileError } from '../../lib/profile.js';
 import { listReference, referenceIds, addItem, updateItem, removeItem, saveWorking, getWorking, saveSettings, ReferenceError } from '../../lib/reference.js';
@@ -329,6 +330,9 @@ v1.post('/classes', requireUser, requireTeacher, async (c) => {
 // ---- Class lists by email ------------------------------------------------------------
 // Teachers add students' emails to a class; those students are put into the class when
 // they sign in, without needing the code.
+
+/** Teacher dashboard for one class: students, activity, topics, homework and latest answers. */
+v1.get('/classes/:id/overview', requireUser, prof((c) => buildClassOverview(c.env.DB, c.var.user, c.req.param('id'))));
 
 /** The class's email list (who has joined) and its students. */
 v1.get('/classes/:id/invites', requireUser, prof((c) => listInvites(c.env.DB, c.var.user, c.req.param('id'))));

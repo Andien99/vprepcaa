@@ -12,7 +12,9 @@ export function renderAccountNav(me) {
     nav.innerHTML = '<a class="btn btn-header" href="/">Sign in</a>';
     return;
   }
-  const first = (me.name || me.email || '?').trim().split(/\s+/)[0];
+  const words = (me.name || me.email || '?').trim().split(/\s+/);
+  // "Ms Rivera" stays whole; "Lena Nguyen" becomes "Lena".
+  const first = /^(mr|mrs|ms|miss|mx|dr|prof)\.?$/i.test(words[0]) && words[1] ? `${words[0]} ${words[1]}` : words[0];
   const onDashboard = location.pathname.startsWith('/student');
   nav.replaceChildren();
   const name = document.createElement('span');

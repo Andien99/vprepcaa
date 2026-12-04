@@ -107,6 +107,17 @@ export async function getDashboard() {
   return res.json();
 }
 
+/**
+ * Teacher dashboard for one class (its teacher or an admin).
+ * @returns {Promise<any | null>} null when not allowed
+ */
+export async function getClassOverview(/** @type {string} */ classId) {
+  const res = await fetch(`/api/v1/classes/${encodeURIComponent(classId)}/overview`, { credentials: 'same-origin' });
+  if (res.status === 401 || res.status === 403 || res.status === 404) return null;
+  if (!res.ok) throw new Error(`overview failed: ${res.status}`);
+  return res.json();
+}
+
 /** Saves the profile from /welcome. */
 export async function saveProfile(/** @type {{ firstName: string, lastName: string, schoolName: string, yearLevel: number | null, subjects: string[] }} */ input) {
   return postJson('/api/v1/me/profile', input, 'PUT');
