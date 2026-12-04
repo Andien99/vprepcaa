@@ -55,3 +55,8 @@ INSERT INTO question_attempts (id, user_id, question_id, class_id, submission_id
 -- Homework answer already given in the in-progress submission
 INSERT INTO question_attempts (id, user_id, question_id, class_id, submission_id, source, marks_awarded, marks_available, is_correct, marked_by, submitted_at) VALUES
   ('att_h01', 'usr_student1', 'q_mm_04', 'cls_12mm_a', 'subm_04', 'assignment', 3, 3, 1, 'self', unixepoch('now', '-1 day', '+10 minutes') * 1000);
+
+-- ===== Keep the marked homework recent =======================================
+-- dev.sql marks Lena's "subm_01" on a fixed date; the dashboard only shows homework
+-- marked in the last 3 weeks, so move the marking (not the submission) to 3 days ago.
+UPDATE assignment_submissions SET marked_at = unixepoch('now', '-3 days') * 1000 WHERE id = 'subm_01';
