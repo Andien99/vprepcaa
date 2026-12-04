@@ -195,6 +195,22 @@ h1 em { font-style: italic; }
   font: 600 13px var(--sans); background: var(--ink); color: #fff;
 }
 .join-message { min-height: 1.2em; font-size: 13px; color: var(--hl-ink); }
+.join-message:empty { display: none; }
+.signin-message:empty { display: none; }
+.signin-message {
+  max-width: 420px; padding: 8px 14px; border-radius: 10px; font-size: 14px;
+  background: var(--hl-bg); color: #a3311d;
+}
+.class-found {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  max-width: 420px; padding: 14px 18px; border-radius: 16px;
+  background: rgba(255,255,255,.92); box-shadow: 0 12px 30px -16px rgba(10, 60, 150, .5);
+  font-size: 14.5px; color: var(--ink);
+}
+.class-found[hidden] { display: none; }
+button.btn-main { border: 0; cursor: pointer; }
+button.btn-main:disabled, a.btn-main[aria-disabled="true"] { opacity: .6; cursor: progress; }
+.cta small a { color: var(--blue); }
 
 /* ---------- FLOATING CARDS ---------- */
 .float-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }

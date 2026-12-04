@@ -20,7 +20,7 @@ Check: http://localhost:8787/api/v1/health
 
 ## Accounts, profiles and classes
 
-1. **Sign in with Google** (`/signin`). Any Google account can sign up. It's a student account unless the email is on `allowlist` as a teacher or admin (an account added to the allowlist later is promoted on its next sign-in).
+1. **Sign in with Google** on the home page (`/`; old `/signin` links forward there, keeping `?code=`, `?next=` and `?error=`). Any Google account can sign up. It's a student account unless the email is on `allowlist` as a teacher or admin (an account added to the allowlist later is promoted on its next sign-in).
 2. **Profile** (`/welcome`). First and last name, school (optional), year level (students, 7–12) and subjects. Every page sends an account without a profile here first; "Edit profile" brings it back later.
 3. **Join a class.** A student who isn't in a class sees only "Join your class" on the dashboard, with two ways in:
    - the 6-character class code from their teacher, or

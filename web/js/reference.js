@@ -57,7 +57,7 @@ function toast(/** @type {string} */ text, ok = true, /** @type {[string, () => 
 async function api(/** @type {string} */ path, /** @type {RequestInit} */ init = {}) {
   const res = await fetch(path, { credentials: 'same-origin', ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) } });
   if (res.status === 401) {
-    location.replace(`/signin?next=${encodeURIComponent(location.pathname + location.search)}`);
+    location.replace(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
     throw new Error('signed_out');
   }
   return { status: res.status, data: await res.json().catch(() => ({})) };
@@ -583,7 +583,7 @@ async function reload() {
 
 (async () => {
   const me = await initHeader();
-  if (!me) return location.replace(`/signin?next=${encodeURIComponent(location.pathname + location.search)}`);
+  if (!me) return location.replace(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
   D = { me: [me.profile?.firstName, me.profile?.lastName].filter(Boolean).join(' ') || me.name };
   await reload();
   const editId = params.get('item');

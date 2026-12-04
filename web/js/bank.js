@@ -59,7 +59,7 @@ async function api(/** @type {string} */ path, /** @type {RequestInit} */ init =
   const isJson = typeof init.body === 'string';
   const res = await fetch(path, { credentials: 'same-origin', ...init, headers: { ...(isJson ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) } });
   if (res.status === 401) {
-    location.replace('/signin');
+    location.replace('/');
     throw new Error('signed_out');
   }
   return { status: res.status, data: await res.json().catch(() => ({})) };
@@ -743,7 +743,7 @@ document.addEventListener('keydown', (e) => {
 async function main() {
   document.body.classList.add('app');
   me = await initHeader();
-  if (!me) return location.replace('/signin');
+  if (!me) return location.replace('/');
   const { data } = await api('/api/v1/bank/subjects');
   subjects = data.subjects ?? [];
   if (!subjects.length) {

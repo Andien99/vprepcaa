@@ -39,7 +39,7 @@ export async function signInWithGoogle(opts = {}) {
   const { data } = await postJson('/api/auth/sign-in/social', {
     provider: 'google',
     callbackURL: opts.callbackURL ?? '/student/',
-    errorCallbackURL: opts.errorCallbackURL ?? '/signin',
+    errorCallbackURL: opts.errorCallbackURL ?? '/',
   });
   if (!data.url) throw new Error('Could not start sign-in');
   window.location.href = data.url;
@@ -68,7 +68,7 @@ export async function joinWithGoogle(/** @type {string} */ code) {
   const { status } = await postJson('/api/v1/join/start', { code: clean });
   if (status === 404) return 'invalid_code';
   if (status !== 200) return 'unavailable';
-  await signInWithGoogle({ callbackURL: '/student/?joined=1', errorCallbackURL: `/signin?code=${clean}` });
+  await signInWithGoogle({ callbackURL: '/student/?joined=1', errorCallbackURL: `/?code=${clean}` });
 }
 
 /**

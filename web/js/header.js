@@ -8,8 +8,8 @@ const nav = document.getElementById('account-nav');
 export function renderAccountNav(me) {
   if (!nav) return;
   if (!me) {
-    // No "Sign in" button on the sign-in page itself.
-    nav.innerHTML = location.pathname.startsWith('/signin') ? '' : '<a class="btn btn-header" href="/signin">Sign in</a>';
+    // Sign-in lives on the home page.
+    nav.innerHTML = '<a class="btn btn-header" href="/">Sign in</a>';
     return;
   }
   const first = (me.name || me.email || '?').trim().split(/\s+/)[0];
