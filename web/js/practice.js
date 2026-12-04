@@ -1,14 +1,15 @@
-// /practice/: answering questions, the Pixel Practice way, on the web.
+// /practice/: answering questions, in the focus-room layout from the question screen
+// redesign (28 Nov demo).
 //   ?mode=daily|fix|mixed&subject=GEN34   ?mode=topic&chapter=<id>   ?assignment=<id>
-// Multiple choice: answer-sheet ovals, checked straight away (homework: saved, checked
-// when handed in). Written: work on paper or in the working space, then "I'm done,
-// mark it" shows each part's solution with a mark stepper underneath.
+// Multiple choice: big A-E cards, checked straight away with a feedback sheet where Wattle
+// reacts (homework: saved, checked when handed in). Written: work in the working space,
+// then "Check my working" shows each part's solution to mark 0..n against.
 import { initHeader } from './header.js';
 import { renderMarkdown, typeset } from './md.js';
 import { InkPad, inkSnapshot } from './ink.js';
 import { renderAccountNav } from './header.js';
 import { DEMO_STUDENT, demoStudentMe, demoApi } from './demo-student.js';
-import { nudge, closeNudge, emptyState, reactionHTML, reactionFor, mountDemoPanel } from './wattle.js';
+import { nudge, closeNudge, emptyState, reactionHTML, reactionFor, mountDemoPanel, wattleImg } from './wattle.js';
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const esc = (/** @type {unknown} */ s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -86,75 +87,9 @@ function fmtDue(/** @type {number} */ ms) {
   return new Intl.DateTimeFormat('en-AU', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
 }
 
-function renderSetbar() {
-  const a = S.assignment;
-  const sub = a
-    ? `${esc(a.className)} · ${a.dueAt ? `${a.overdue && !a.submitted ? 'Was due' : 'Due'} ${esc(fmtDue(a.dueAt))}` : 'No due date'} · ${a.submitted ? '<span class="tg good">Handed in</span>' : `${S.items.length} questions`}`
-    : `${esc(S.subject.name.replace(/ Units 3&4$/, ''))} · ${S.items.length} question${S.items.length === 1 ? '' : 's'}`;
-  const chips = S.items
-    .map((/** @type {any} */ it, /** @type {number} */ i) => `<button type="button" class="${statusOf(it)}" data-i="${i}" aria-current="${i === idx && !finished}" aria-label="Question ${i + 1}${statusOf(it) ? ` (${statusOf(it)})` : ''}">${i + 1}</button>`)
-    .join('');
-  const end = a ? (a.canSubmit ? '<button type="button" class="btn btn-small" id="handin">Hand in</button>' : '') : '<button type="button" class="btn btn-small btn-secondary" id="finish">Finish</button>';
-  $('setbar').innerHTML = `
-    <a class="btn btn-secondary btn-small back" href="${DASH}" aria-label="Back to dashboard">← Dashboard</a>
-    <div class="ti"><h1>${esc(S.title)}</h1><div class="sub">${sub}</div></div>
-    <div class="chips" role="navigation" aria-label="Questions">${chips}</div>
-    <span class="timer" id="timer" title="Time on this question">0:00</span>
-    <div class="pager"><button type="button" class="btn btn-small btn-secondary" id="prev" aria-label="Previous question">‹</button><button type="button" class="btn btn-small btn-secondary" id="next" aria-label="Next question">›</button></div>
-    ${end}`;
-  $('setbar').querySelectorAll('[data-i]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
-  $('prev').addEventListener('click', () => go(idx - 1));
-  $('next').addEventListener('click', () => go(idx + 1));
-  $('finish')?.addEventListener('click', showSummary);
-  $('handin')?.addEventListener('click', confirmHandIn);
-}
-
-function renderQuestion() {
-  const it = S.items[idx];
-  const zoom = Number(sessionStorage.getItem('pp-zoom') ?? '1');
-  $('qcard').innerHTML = `
-    <div class="qhead">
-      <span class="ref">${esc(it.ref)}</span>
-      <span class="mk">${it.marks} mark${it.marks === 1 ? '' : 's'}</span>
-      ${it.kind ? `<span class="tg ${esc(it.kind)}">${KIND[it.kind] ?? esc(it.kind)}</span>` : ''}
-      ${it.difficulty ? `<span class="diff ${esc(it.difficulty)}">${esc(it.difficulty)}</span>` : ''}
-      <span class="grow"></span>
-      ${REFS.allowed ? `<button type="button" class="refbtn ${REFS.ids.has(it.id) ? 'on' : ''}" id="addref" ${REFS.ids.has(it.id) ? 'title="Change how it appears in your bound reference"' : ''}>${REFS.ids.has(it.id) ? `${TICK}In bound reference` : `${BOOK}Add to bound reference`}</button>` : ''}
-      <span class="zoom" aria-label="Zoom"><button type="button" data-z="-1" aria-label="Zoom out">−</button><output id="zoomv">${Math.round(zoom * 100)}%</output><button type="button" data-z="1" aria-label="Zoom in">+</button></span>
-    </div>
-    ${it.topic ? `<div class="muted small" style="margin:-4px 0 8px">${esc(it.topic)}${it.statePct != null ? ` · ${it.statePct}% of students got full marks` : ''}</div>` : ''}
-    <div class="qimg" id="qimg" style="--zoom:${zoom}">${it.image ? `<img src="${esc(it.image)}" alt="Question ${esc(it.ref)}">` : '<div class="noimg">No image for this question yet.</div>'}</div>`;
-  $('addref')?.addEventListener('click', () => addToReference(it));
-  $('qcard').querySelectorAll('[data-z]').forEach((/** @type {HTMLElement} */ b) =>
-    b.addEventListener('click', () => {
-      const z = Math.min(3, Math.max(0.5, Number(sessionStorage.getItem('pp-zoom') ?? '1') + Number(b.dataset.z) * 0.25));
-      sessionStorage.setItem('pp-zoom', String(z));
-      $('qimg').style.setProperty('--zoom', String(z));
-      $('zoomv').textContent = `${Math.round(z * 100)}%`;
-    }),
-  );
-}
-
-const ovalClass = (/** @type {string} */ o, /** @type {any} */ s, /** @type {any} */ it) => {
-  const r = s.result;
-  const correct = r?.correctOption ?? s.solution?.correctOption;
-  if (!r || r.hidden) return '';
-  if (o === correct) return 'correct';
-  if (o === s.selected && o !== correct) return 'wrong';
-  return '';
-};
-
-function verdictHTML(/** @type {any} */ r, /** @type {any} */ it) {
-  if (!r) return '';
-  if (r.hidden) return `<div class="verdict info">Saved. You'll see if it's right after you hand the homework in.</div>`;
-  const cls = r.isCorrect ? 'good' : r.marksAwarded > 0 ? 'part' : 'bad';
-  const text = r.isCorrect ? 'Full marks.' : it.format === 'multiple_choice' ? `Not this time. The answer is ${esc(r.correctOption)}.` : `${r.marksAwarded} of ${r.marksAvailable} marks.`;
-  const next = r.nextDue ? ` <span class="muted small" style="font-weight:500">It'll come back ${r.isCorrect ? 'for review' : 'to fix'} from ${esc(new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${r.nextDue}T00:00:00Z`)))}.</span>` : '';
-  return `<div class="verdict ${cls}">${text}${next}</div>`;
-}
-
 function solutionHTML(/** @type {any} */ sol) {
   if (!sol?.sec?.length) return '<p class="muted">No worked solution for this question yet.</p>';
+  if (sol.sec.length === 1) return `<div class="md" id="soltext">${renderMarkdown(sol.sec[0].md)}</div>`;
   const tabs = sol.sec.map((/** @type {any} */ s, /** @type {number} */ i) => `<button type="button" data-tab="${i}" aria-pressed="${i === 0}">${esc(s.t)}</button>`).join('');
   return `<div class="soltabs">${tabs}</div><div class="md" id="soltext">${renderMarkdown(sol.sec[0].md)}</div>`;
 }
@@ -185,6 +120,98 @@ function partsFor(/** @type {any} */ it, /** @type {any} */ sol) {
   return [{ label: 'Whole question', marks: it.marks, solution: main?.md ?? '', notes: '' }];
 }
 
+// ---- Rendering: the focus room from the question screen redesign (28 Nov demo) ------------
+// Focus bar (leave, set, progress, timer, finish) / question card | answer bench / action bar,
+// with a feedback sheet that slides up over the action bar after each check, Wattle in it.
+
+const LETTERS = /** @type {Record<string, string>} */ ({ GEN34: 'gen', MM34: 'mm', CHEM34: 'chem', SM34: 'sm' });
+const ICON = {
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+};
+const short = (/** @type {string} */ n) => n.replace(/ Units 3&4$/, '').replace(/^General Mathematics$/, 'General Maths').replace(/^Mathematical Methods$/, 'Methods');
+/** Minutes at exam pace: about 1.5 minutes a mark. */
+const pace = (/** @type {number} */ marks) => {
+  const m = marks * 1.5;
+  return m < 2 ? `about ${m === 1.5 ? '1½' : m} min` : `about ${Math.round(m)} min`;
+};
+const answered = (/** @type {any} */ it) => (isHw() ? !!it.answer || !!state(it.id).result : !!state(it.id).result || (it.done && !!it.last));
+
+function renderSetbar() {
+  const a = S.assignment;
+  $('pr').dataset.sub = LETTERS[S.subject?.code] ?? 'gen';
+  const n = S.items.length;
+  const segs = S.items
+    .map((/** @type {any} */ it, /** @type {number} */ i) => `<button type="button" class="${i === idx && !finished ? 'now' : ''} ${answered(it) ? 'done' : ''}" data-i="${i}" aria-label="Question ${i + 1}${answered(it) ? ', answered' : ''}"${i === idx && !finished ? ' aria-current="step"' : ''}></button>`)
+    .join('');
+  const count = finished ? 'All done' : `${idx + 1} of ${n}`;
+  const sub = a
+    ? `${esc(a.className)} · ${a.dueAt ? `${a.overdue && !a.submitted ? 'was due' : 'due'} ${esc(fmtDue(a.dueAt))}` : 'no due date'}${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
+    : esc(S.title);
+  const end = a ? (a.canSubmit ? '<button type="button" class="ib go" id="handin">Hand in</button>' : '') : finished ? '' : '<button type="button" class="ib" id="finish">Finish</button>';
+  $('setbar').innerHTML = `
+    <button type="button" class="ib x" id="leave" aria-label="Leave this set">${ICON.x}</button>
+    <div class="set"><i class="sd"></i><b>${esc(a ? S.title : short(S.subject?.name ?? S.title))}</b><span>${a ? sub : esc(S.mode === 'fix' ? 'Fix mistakes' : S.mode === 'daily' ? "Today's questions" : S.title)}</span></div>
+    <div class="prog"><div class="segs" role="navigation" aria-label="Questions">${segs}</div><span class="n">${count}</span></div>
+    <span class="ib timer" title="Time on this question">${ICON.clock}<span id="timer">0:00</span></span>
+    ${end}`;
+  $('setbar').querySelectorAll('[data-i]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
+  $('leave').addEventListener('click', leave);
+  $('finish')?.addEventListener('click', showSummary);
+  $('handin')?.addEventListener('click', confirmHandIn);
+}
+
+function renderQuestion() {
+  const it = S.items[idx];
+  const zoom = Number(sessionStorage.getItem('pp-zoom') ?? '1');
+  const mc = it.format === 'multiple_choice';
+  const inRef = REFS.ids.has(it.id);
+  const facts = [it.exam ? `Exam ${esc(String(it.exam).replace(/^E/, ''))}` : '', it.statePct != null ? `${it.statePct}% of students got full marks` : '', it.difficulty ? `${esc(it.difficulty)}` : ''].filter(Boolean).join(' · ');
+  $('qcard').className = 'card qcard fade';
+  $('qcard').innerHTML = `
+    <div class="qhead">
+      <span class="qnum">${idx + 1}</span>
+      ${it.topic ? `<span class="pill c">${esc(it.topic)}</span>` : ''}
+      <span class="pill">${mc ? 'Multiple choice' : 'Written'}</span>
+      <span class="pill">${it.marks} mark${it.marks === 1 ? '' : 's'}</span>
+      ${it.kind ? `<span class="tg ${esc(it.kind)}">${KIND[it.kind] ?? esc(it.kind)}</span>` : ''}
+    </div>
+    <div class="qsub"><span class="src"><b>${esc(it.ref)}</b>${facts ? ` · ${facts}` : ''}</span>
+      <span class="zoom" aria-label="Zoom"><button type="button" data-z="-1" aria-label="Zoom out">−</button><output id="zoomv">${Math.round(zoom * 100)}%</output><button type="button" data-z="1" aria-label="Zoom in">+</button></span>
+      ${REFS.allowed ? `<button type="button" class="refbtn ${inRef ? 'on' : ''}" id="addref" ${inRef ? 'title="Change how it appears in your bound reference"' : ''}>${inRef ? `${TICK}In bound reference` : `${BOOK}Add to bound reference`}</button>` : ''}
+    </div>
+    <div class="qimg" id="qimg" style="--zoom:${zoom}">${it.image ? `<img src="${esc(it.image)}" alt="Question ${esc(it.ref)}">` : '<div class="noimg">No image for this question yet.</div>'}</div>
+    <div class="qfoot">${it.topic ? `<span>Study design: <b>${esc(it.topic)}</b></span>` : '<span></span>'}<span>Exam pace: <b>${pace(it.marks)}</b></span></div>`;
+  $('addref')?.addEventListener('click', () => addToReference(it));
+  $('qcard').querySelectorAll('[data-z]').forEach((/** @type {HTMLElement} */ b) =>
+    b.addEventListener('click', () => {
+      const z = Math.min(3, Math.max(0.5, Number(sessionStorage.getItem('pp-zoom') ?? '1') + Number(b.dataset.z) * 0.25));
+      sessionStorage.setItem('pp-zoom', String(z));
+      $('qimg').style.setProperty('--zoom', String(z));
+      $('zoomv').textContent = `${Math.round(z * 100)}%`;
+    }),
+  );
+}
+
+/** A–E answer cards: chosen, then right or wrong once checked. */
+function optClass(/** @type {string} */ o, /** @type {any} */ s) {
+  const r = s.result;
+  const correct = r?.correctOption ?? s.solution?.correctOption;
+  if (r && !r.hidden && correct) {
+    if (o === correct) return 'ok';
+    if (o === s.selected) return 'no';
+    return 'dim';
+  }
+  return o === s.selected ? 'sel' : '';
+}
+
+function solutionHTMLFor(/** @type {any} */ it, /** @type {any} */ s) {
+  if (s.solError === 'hidden') return '<p class="muted">Solutions for this question open later (your teacher has homework with it).</p>';
+  return solutionHTML(s.solution);
+}
+
 function renderAnswer() {
   const it = S.items[idx];
   const s = state(it.id);
@@ -199,72 +226,196 @@ function renderAnswer() {
     loadSolution(it).then(() => S.items[idx] === it && renderAnswer());
   }
   const parts = [];
-  const last = idx === S.items.length - 1;
-  const nextBtn = `<button type="button" class="btn ${s.result ? '' : 'btn-secondary'}" id="go-next">${last ? (a ? 'Back to question 1' : 'Finish set') : 'Next question →'}</button>`;
+  if (a?.feedback && a.submitted && idx === 0) parts.push(`<div class="notice"><div class="t">Teacher feedback</div><div class="md">${renderMarkdown(a.feedback)}</div></div>`);
+  if (a?.instructions && !a.submitted && idx === 0) parts.push(`<div class="notice"><div class="t">Instructions</div><div class="md">${renderMarkdown(a.instructions)}</div></div>`);
+  const showSolution = (s.solution || s.solError) && (s.result ? !s.result.hidden : s.solViewed) && !(s.marking && !s.result) && !(mc && isHw() && !a.submitted);
 
   if (mc) {
     const locked = (!!s.result && !s.result.hidden) || (isHw() && a.submitted);
-    const ovals = it.options.map((/** @type {string} */ o) => `<button type="button" class="oval ${ovalClass(o, s, it)}" data-o="${o}" aria-pressed="${s.selected === o}" ${locked ? 'disabled' : ''}>${o}</button>`).join('');
-    const action = isHw() ? (a.submitted ? '' : `<button type="button" class="btn" id="check" ${s.selected ? '' : 'disabled'}>${answeredBefore || s.result ? 'Update answer' : 'Save answer'}</button>`) : s.result ? `<button type="button" class="btn btn-secondary" id="retry">Try again</button>` : `<button type="button" class="btn" id="check" ${s.selected ? '' : 'disabled'}>Check answer</button>`;
-    const missed = isHw() && a.submitted && !s.result ? '<div class="verdict bad">You didn\'t answer this one.</div>' : '';
-    parts.push(`<div class="box"><h3>Your answer</h3><div class="ovals ${it.options.length === 4 ? 'n4' : ''}" role="group" aria-label="Options">${ovals}</div>${verdictHTML(s.result, it)}${missed}<div class="actions-row">${action}${nextBtn}</div></div>`);
+    const opts = it.options
+      .map((/** @type {string} */ o) => {
+        const c = optClass(o, s);
+        const tag = c === 'ok' ? '<span class="tag">Answer</span>' : c === 'no' ? '<span class="tag">Your pick</span>' : '';
+        return `<button type="button" class="opt ${c}" data-o="${o}" aria-pressed="${s.selected === o}" ${locked ? 'disabled' : ''}><span class="L">${o}</span>${tag}</button>`;
+      })
+      .join('');
+    const missed = isHw() && a.submitted && !s.result ? '<p class="small" style="color:var(--no-d)">You didn\'t answer this one.</p>' : '';
+    const saved = s.result?.hidden || (isHw() && !a.submitted && answeredBefore) ? `<p class="small">Saved. You'll see if it's right after you hand it in.</p>` : '';
+    parts.push(`<div class="ph"><b>Choose one answer</b><span class="m">Press <kbd>A</kbd>–<kbd>${it.options[it.options.length - 1]}</kbd> then <kbd>Enter</kbd></span></div>
+      <div class="opts ${it.options.length === 4 ? 'n4' : ''}" role="group" aria-label="Options">${opts}</div>${missed}${saved}`);
+    if (showSolution) parts.push(`<div class="sol" id="solbox"><h3>Worked solution</h3>${solutionHTMLFor(it, s)}</div>`);
+    parts.push(`<details class="extra" id="workbox"><summary><b>Scratch working</b> <span>optional, not marked</span></summary><div id="inkhost"></div></details>`);
+  } else if (isHw() && !a.solutionsVisible) {
+    const why = a.solutionsVisibility === 'after_submit' ? "You'll mark this against the solution after you hand the homework in." : a.solutionsVisibility === 'after_due' ? 'Solutions open after the due date. Your teacher may mark this one.' : 'Your teacher will mark this one.';
+    parts.push(`<div class="ph"><b>Your working</b><span class="m">${why}</span></div><div class="board" id="inkhost"></div>`);
+  } else if (s.marking && s.solution && !s.result) {
+    const ps = partsFor(it, s.solution);
+    if (!s.partMarks || s.partMarks.length !== ps.length) s.partMarks = ps.map(() => /** @type {any} */ (null));
+    const cards = ps
+      .map((/** @type {any} */ p, /** @type {number} */ i) => {
+        const chips = Array.from({ length: p.marks + 1 }, (_, m) => `<button type="button" data-p="${i}" data-m="${m}" class="${s.partMarks?.[i] === m ? 'on' : ''}" aria-pressed="${s.partMarks?.[i] === m}">${m}</button>`).join('');
+        const full = s.partMarks?.[i] === p.marks;
+        return `<div class="spart">
+          <h3><span class="pl">${esc(String(p.label).replace(/^Whole question$/, '✓'))}</span>${/^Whole question$/.test(p.label) ? 'Whole question' : `Part ${esc(p.label)}`}<span class="m">${p.marks} mark${p.marks === 1 ? '' : 's'}</span></h3>
+          ${p.solution ? `<div class="md">${renderMarkdown(p.solution)}</div>` : '<p class="muted small" style="margin:0">Check this part against the full solution below.</p>'}
+          ${p.notes ? `<details class="enotes"><summary>Examiner notes</summary><div class="md">${renderMarkdown(p.notes)}</div></details>` : ''}
+          ${p.avg != null ? `<div class="avg">State average ${p.avg} / ${p.marks}<span class="bar"><i style="width:${Math.round((100 * p.avg) / p.marks)}%"></i></span>${p.zeroPct != null ? `${p.zeroPct}% scored 0` : ''}</div>` : ''}
+          <div class="smark"><span>Your mark</span>${chips}${full ? '<span class="okm">Full marks</span>' : ''}</div>
+        </div>`;
+      })
+      .join('');
+    parts.push(`<div class="ph"><b>Solution</b><span class="m">Mark each part against the marking guide</span></div>${cards}
+      <div class="extra"><div class="eh">Your working <span>side by side with the solution</span></div><div class="board" id="inkhost"></div></div>`);
+  } else if (s.result) {
+    parts.push(`<div class="ph"><b>Your working</b><span class="m">${s.result.hidden ? 'Saved' : `${s.result.marksAwarded} / ${s.result.marksAvailable} marks`}</span></div><div class="board" id="inkhost"></div>`);
+    if (showSolution) parts.push(`<div class="sol" id="solbox"><h3>Worked solution</h3>${solutionHTMLFor(it, s)}</div>`);
   } else {
-    parts.push(`<details class="box" id="workbox" ${matchMedia('(min-width: 1100px)').matches && !s.marking && !s.result ? 'open' : ''}><summary style="cursor:pointer;font-weight:700;font-family:var(--f-display)">Working space</summary><div id="inkhost" style="margin-top:10px"></div></details>`);
-    if (isHw() && !a.solutionsVisible) {
-      const why = a.solutionsVisibility === 'after_submit' ? "You'll mark this against the solution after you hand the homework in." : a.solutionsVisibility === 'after_due' ? 'Solutions open after the due date. Your teacher may mark this one.' : 'Your teacher will mark this one.';
-      parts.push(`<div class="box"><h3>Written answer</h3><p class="muted" style="margin:0">Do this on paper or in the working space. ${why}</p><div class="actions-row">${nextBtn}</div></div>`);
-    } else if (s.result) {
-      parts.push(`<div class="box"><h3>Your mark</h3>${verdictHTML(s.result, it)}<div class="actions-row">${isHw() ? '' : '<button type="button" class="btn btn-secondary" id="retry">Mark again</button>'}${nextBtn}</div></div>`);
-    } else if (s.marking && s.solution) {
-      const ps = partsFor(it, s.solution);
-      if (!s.partMarks || s.partMarks.length !== ps.length) s.partMarks = ps.map(() => 0);
-      const cards = ps
-        .map(
-          (/** @type {any} */ p, /** @type {number} */ i) => `<div class="pmark">
-            <div class="pmark-h"><b>${esc(p.label)} <span class="mk">${p.marks} mark${p.marks === 1 ? '' : 's'}</span></b>${p.avg != null ? `<span>State average ${p.avg} / ${p.marks}${p.zeroPct != null ? ` · ${p.zeroPct}% scored 0` : ''}</span>` : ''}</div>
-            ${p.solution ? `<div class="md">${renderMarkdown(p.solution)}</div>` : '<p class="muted small" style="margin:0">Check this part against the full solution below.</p>'}
-            ${p.notes ? `<details><summary>Examiner notes</summary><div class="md" style="margin-top:6px">${renderMarkdown(p.notes)}</div></details>` : ''}
-            <div class="pmark-s"><span class="eyebrow">Your mark</span><span class="stepper"><button type="button" data-p="${i}" data-d="-1" aria-label="One mark less">−</button><output>${s.partMarks?.[i] ?? 0} / ${p.marks}</output><button type="button" data-p="${i}" data-d="1" aria-label="One mark more">+</button></span></div>
-          </div>`,
-        )
-        .join('');
-      const total = (s.partMarks ?? []).reduce((/** @type {number} */ n, /** @type {number} */ m) => n + m, 0);
-      parts.push(`<div class="box"><h3>Mark your answer, part by part</h3><div class="pmarks">${cards}</div><div class="actions-row"><button type="button" class="btn" id="savemarks" ${s.saving ? 'disabled' : ''}>Save ${total} / ${it.marks} marks</button><button type="button" class="linkbtn" id="cancelmark">Not yet</button></div></div>`);
-    } else {
-      parts.push(`<div class="box"><h3>Written answer</h3><p class="muted" style="margin:0">Work it out on paper or in the working space, then mark yourself against the solution.</p><div class="actions-row"><button type="button" class="btn" id="markit">I'm done, mark it</button>${nextBtn}</div></div>`);
-    }
+    parts.push(`<div class="ph"><b>Your working</b><span class="m">Show every step, like on the exam</span></div><div class="board" id="inkhost"></div>`);
+    if (showSolution) parts.push(`<div class="sol" id="solbox"><h3>Worked solution</h3>${solutionHTMLFor(it, s)}</div>`);
   }
-
-  // Solution: after answering (or peeking) in practice; after hand-in for homework.
-  const showSolution = (s.solution || s.solError) && (s.result ? !s.result.hidden : s.solViewed) && !(s.marking && !s.result) && !(mc && isHw() && !a.submitted);
-  if (showSolution) {
-    parts.push(`<div class="box" id="solbox"><h3>Solution</h3>${s.solError === 'hidden' ? '<p class="muted">Solutions for this question open later (your teacher has homework with it).</p>' : solutionHTML(s.solution)}</div>`);
-  } else if (!s.result && !s.marking && !(isHw() && !a.solutionsVisible) && it.hasSolution) {
-    parts.push(`<div class="actions-row" style="margin-top:0"><button type="button" class="linkbtn" id="peek">Show solution</button><span class="muted small">Answers given after looking count less towards mastery.</span></div>`);
-  }
-  if (a?.feedback && a.submitted && idx === 0) parts.unshift(`<div class="box" style="background:var(--soft)"><h3>Teacher feedback</h3><div class="md">${renderMarkdown(a.feedback)}</div></div>`);
-  if (a?.instructions && !a.submitted && idx === 0) parts.unshift(`<div class="box" style="background:var(--soft)"><h3>Instructions</h3><div class="md">${renderMarkdown(a.instructions)}</div></div>`);
 
   const body = $('abody');
   const keepScroll = body.dataset.q === it.id ? body.scrollTop : 0;
-  body.innerHTML = `<div class="astack">${parts.join('')}</div>`;
+  body.innerHTML = `<div class="panel fade">${parts.join('')}</div>`;
   body.dataset.q = it.id;
-  body.scrollTop = keepScroll; // stepper clicks re-render: stay where the student is
+  body.scrollTop = keepScroll; // mark clicks re-render: stay where the student is
+  $('pr').classList.toggle('sa', !mc);
+  const wb = /** @type {HTMLDetailsElement | null} */ (document.getElementById('workbox'));
+  if (wb) {
+    wb.open = s.workOpen ?? (!!s.ink?.length || matchMedia('(min-width: 1100px) and (min-height: 640px)').matches);
+    wb.addEventListener('toggle', () => (s.workOpen = wb.open));
+  }
   wireAnswer(it, s);
+  renderActions();
   typeset(body);
+}
+
+/** The bar along the bottom: what to do next. */
+function renderActions() {
+  const it = S.items[idx];
+  const s = state(it.id);
+  const mc = it.format === 'multiple_choice';
+  const a = S.assignment;
+  const last = idx === S.items.length - 1;
+  const nextLabel = last ? (a ? 'Back to question 1' : 'Finish set') : 'Next question';
+  const left = [];
+  const right = [];
+  if (!s.result && !s.marking && !(isHw() && !a.solutionsVisible) && it.hasSolution && !s.solViewed && !(mc && isHw()))
+    left.push(`<button type="button" class="cb" id="peek" title="Answers given after looking count less towards mastery">${ICON.eye}Show solution</button>`);
+  if (mc) {
+    if (isHw()) {
+      if (!a.submitted) right.push(`${last ? '' : '<button type="button" class="btn link" id="skip">Skip</button>'}<button type="button" class="btn go" id="check" ${s.selected ? '' : 'disabled'}>${answeredBefore(it) ? 'Update answer' : 'Save answer'}</button>`);
+      else right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
+    } else if (s.result) {
+      left.push('<button type="button" class="cb" id="retry">Try again</button>');
+      right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
+    } else right.push(`${last ? '' : '<button type="button" class="btn link" id="skip">Skip</button>'}<button type="button" class="btn go" id="check" ${s.selected ? '' : 'disabled'}>Check</button>`);
+  } else if (isHw() && !a.solutionsVisible) {
+    right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
+  } else if (s.marking && !s.result) {
+    const ps = partsFor(it, s.solution);
+    const marked = (s.partMarks ?? []).filter((/** @type {any} */ m) => m != null).length;
+    const total = (s.partMarks ?? []).reduce((/** @type {number} */ n, /** @type {any} */ m) => n + (m ?? 0), 0);
+    left.push(`<span class="info">${marked < ps.length ? `Mark each part to continue · <b>${marked} of ${ps.length}</b> marked` : `<b>${total} / ${it.marks}</b> marks`}</span>`, '<button type="button" class="btn link" id="cancelmark">Not yet</button>');
+    right.push(`<button type="button" class="btn go" id="savemarks" ${marked < ps.length || s.saving ? 'disabled' : ''}>Continue${ICON.arrow}</button>`);
+  } else if (s.result) {
+    if (!isHw()) left.push('<button type="button" class="cb" id="retry">Mark again</button>');
+    right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
+  } else {
+    right.push(`${last ? '' : '<button type="button" class="btn link" id="skip">Skip</button>'}<button type="button" class="btn go" id="markit">Check my working</button>`);
+  }
+  $('abar').innerHTML = `${left.join('')}<span class="sp"></span>${right.join('')}`;
+  wireActions(it, s);
+}
+const answeredBefore = (/** @type {any} */ it) => (isHw() ? it.answer : null);
+
+/** Feedback sheet: slides up over the action bar after a check, with Wattle reacting. */
+function showFeedback(/** @type {any} */ it, /** @type {any} */ r) {
+  const sheet = $('fsheet');
+  const last = idx === S.items.length - 1;
+  let cls = 'good';
+  let mood = 'happy';
+  let title = 'Nice one!';
+  let text = '';
+  if (r.hidden) {
+    cls = 'info';
+    mood = 'checklist';
+    title = 'Answer saved';
+    text = "You'll see if it's right after you hand the homework in.";
+  } else if (r.isCorrect) {
+    title = ['Nice one!', 'Spot on!', 'Ripper!', 'Got it!'][Math.floor(Math.random() * 4)];
+    text = it.format === 'multiple_choice' ? `${esc(r.correctOption ?? '')} is right.` : `Full marks: ${r.marksAwarded} / ${r.marksAvailable}.`;
+  } else if (r.marksAwarded > 0) {
+    cls = 'part';
+    mood = 'you-got-this';
+    title = 'Part marks';
+    text = `${r.marksAwarded} of ${r.marksAvailable} marks. Have a look at what the missing marks were for.`;
+  } else {
+    cls = 'bad';
+    mood = missesInARow >= 2 ? 'hug' : 'confused';
+    title = 'Not this time';
+    text = it.format === 'multiple_choice' ? `The answer is ${esc(r.correctOption ?? '')}.` : 'No marks on this one yet.';
+  }
+  if (!r.hidden && r.nextDue) text += ` It comes back ${r.isCorrect ? 'for review' : 'to fix'} from ${esc(new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${r.nextDue}T00:00:00Z`)))}.`;
+  const why = !r.hidden && !r.isCorrect && it.format === 'multiple_choice' && document.getElementById('solbox') ? '<button type="button" class="btn ghost" id="fb-why">Why?</button>' : '';
+  sheet.className = `fsheet ${cls}`;
+  sheet.innerHTML = `${wattleImg(/** @type {any} */ (mood))}<div class="msg" role="status"><h3>${title}</h3><p>${text}</p></div>${why}<button type="button" class="btn go" id="fb-next">${last ? (isHw() ? 'Back to question 1' : 'Finish set') : 'Continue'}${ICON.arrow}</button>`;
+  sheet.hidden = false;
+  document.body.classList.add('fb-open');
+  requestAnimationFrame(() => sheet.classList.add('show'));
+  $('fb-next').focus({ preventScroll: true });
+  $('fb-next').addEventListener('click', () => {
+    hideFeedback();
+    if (last) {
+      if (isHw()) go(0);
+      else showSummary();
+    } else go(idx + 1);
+  });
+  $('fb-why')?.addEventListener('click', () => {
+    hideFeedback();
+    document.getElementById('solbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+function hideFeedback() {
+  const sheet = $('fsheet');
+  sheet.classList.remove('show');
+  sheet.hidden = true;
+  document.body.classList.remove('fb-open');
 }
 
 function wireAnswer(/** @type {any} */ it, /** @type {any} */ s) {
   const body = $('abody');
-  body.querySelectorAll('.oval').forEach((/** @type {HTMLElement} */ b) =>
+  body.querySelectorAll('.opt').forEach((/** @type {HTMLElement} */ b) =>
     b.addEventListener('click', () => {
       s.selected = b.dataset.o;
       renderAnswer();
     }),
   );
+  body.querySelectorAll('[data-p]').forEach((/** @type {HTMLElement} */ b) =>
+    b.addEventListener('click', () => {
+      s.partMarks[Number(b.dataset.p)] = Number(b.dataset.m);
+      renderAnswer();
+    }),
+  );
+  const solbox = $('solbox');
+  if (solbox && s.solution) wireSolutionTabs(solbox, s.solution);
+  // Working space keeps its ink per question for this visit.
+  const host = $('inkhost');
+  if (host) {
+    if (pad && pad.host !== host) state(S.items[idx].id).ink = pad.value;
+    pad = new InkPad(host, { height: it.format === 'multiple_choice' ? 260 : 380 });
+    pad.value = s.ink ?? [];
+    const keep = () => (s.ink = pad?.value);
+    host.addEventListener('pointerup', keep);
+  } else pad = null;
+}
+
+function wireActions(/** @type {any} */ it, /** @type {any} */ s) {
   $('check')?.addEventListener('click', () => submitMC(it, s));
+  $('skip')?.addEventListener('click', () => go(idx + 1));
   $('retry')?.addEventListener('click', () => {
     Object.assign(s, { result: undefined, selected: undefined, marking: false, partMarks: undefined, solViewed: false });
+    hideFeedback();
     renderAnswer();
   });
   $('go-next')?.addEventListener('click', () => (idx === S.items.length - 1 ? (S.assignment ? go(0) : showSummary()) : go(idx + 1)));
@@ -272,8 +423,10 @@ function wireAnswer(/** @type {any} */ it, /** @type {any} */ s) {
     s.solViewed = true;
     await loadSolution(it);
     renderAnswer();
+    document.getElementById('solbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('markit')?.addEventListener('click', async () => {
+    if (pad) s.ink = pad.value;
     await loadSolution(it);
     if (s.solError === 'hidden') return toast('The solution for this question is hidden while homework holds it.', false);
     s.marking = true;
@@ -282,29 +435,11 @@ function wireAnswer(/** @type {any} */ it, /** @type {any} */ s) {
     renderAnswer();
   });
   $('cancelmark')?.addEventListener('click', () => {
+    if (pad) s.ink = pad.value;
     s.marking = false;
     renderAnswer();
   });
-  body.querySelectorAll('[data-p]').forEach((/** @type {HTMLElement} */ b) =>
-    b.addEventListener('click', () => {
-      const i = Number(b.dataset.p);
-      const max = partsFor(it, s.solution)[i].marks;
-      s.partMarks[i] = Math.min(max, Math.max(0, (s.partMarks[i] ?? 0) + Number(b.dataset.d)));
-      renderAnswer();
-    }),
-  );
   $('savemarks')?.addEventListener('click', () => submitWritten(it, s));
-  const solbox = $('solbox');
-  if (solbox && s.solution) wireSolutionTabs(solbox, s.solution);
-  // Working space keeps its ink per question for this visit.
-  const host = $('inkhost');
-  if (host) {
-    if (pad) state(S.items[idx].id).ink = pad.value;
-    pad = new InkPad(host, { height: 380 });
-    pad.value = s.ink ?? [];
-    const keep = () => (s.ink = pad?.value);
-    host.addEventListener('pointerup', keep);
-  } else pad = null;
 }
 
 // ---- Answering ----------------------------------------------------------------------------
@@ -332,26 +467,30 @@ async function postAttempt(/** @type {any} */ it, /** @type {any} */ s, /** @typ
 
 async function submitMC(/** @type {any} */ it, /** @type {any} */ s) {
   if (!s.selected || s.saving) return;
+  if (pad) s.ink = pad.value;
   const r = await postAttempt(it, s, { selectedOption: s.selected });
   if (r && !r.hidden) await loadSolution(it);
   renderSetbar();
   renderAnswer();
+  if (r) showFeedback(it, r);
 }
 
 async function submitWritten(/** @type {any} */ it, /** @type {any} */ s) {
   if (s.saving) return;
-  const r = await postAttempt(it, s, { partMarks: s.partMarks });
-  if (r) s.marking = false;
   if (pad) s.ink = pad.value;
+  const r = await postAttempt(it, s, { partMarks: (s.partMarks ?? []).map((/** @type {any} */ m) => m ?? 0) });
+  if (r) s.marking = false;
   syncWorking(it);
   renderSetbar();
   renderAnswer();
+  if (r) showFeedback(it, r);
 }
 
 // ---- Navigation, timer, summary -----------------------------------------------------------
 
 function go(/** @type {number} */ i) {
   if (!S.items.length) return;
+  hideFeedback();
   const cur = state(S.items[idx].id);
   if (cur.shownAt) {
     cur.elapsed += performance.now() - cur.shownAt;
@@ -360,6 +499,7 @@ function go(/** @type {number} */ i) {
   if (pad) cur.ink = pad.value;
   syncWorking(S.items[idx]);
   finished = false;
+  $('pr').classList.remove('finished');
   idx = Math.max(0, Math.min(S.items.length - 1, i));
   state(S.items[idx].id).shownAt = performance.now();
   history.replaceState(null, '', `${location.pathname}?${(() => { const u = new URLSearchParams(params); u.set('q', String(idx + 1)); return u; })()}`);
@@ -367,6 +507,18 @@ function go(/** @type {number} */ i) {
   renderQuestion();
   renderAnswer();
 }
+
+/** × in the focus bar: answers are saved, so leaving is safe; Wattle checks first. */
+function leave() {
+  const any = S?.items?.some((/** @type {any} */ it) => state(it.id).result);
+  if (!any || finished) {
+    location.href = DASH;
+    return;
+  }
+  $('leave-dlg').showModal();
+}
+$('leave-stay').addEventListener('click', () => $('leave-dlg').close());
+$('leave-go').addEventListener('click', () => (location.href = DASH));
 
 setInterval(() => {
   const el = document.getElementById('timer');
@@ -434,22 +586,36 @@ function wattleAfterResult(/** @type {any} */ r) {
 
 function showSummary() {
   finished = true;
-  const rows = S.items.map((/** @type {any} */ it, /** @type {number} */ i) => {
-    const s = state(it.id);
-    const status = statusOf(it);
-    const r = s.result && !s.result.hidden ? `${s.result.marksAwarded} / ${s.result.marksAvailable}` : it.done && it.last ? `${it.last.marks} / ${it.last.of}` : 'Not answered';
-    return `<div class="srow2"><span class="st ${status === 'full' ? 'completed' : ''}" style="${status === 'zero' ? 'background:var(--red-soft);color:var(--red)' : status === 'part' ? 'background:var(--amber-soft);color:var(--amber)' : ''}">${i + 1}</span><span><span class="ref">${esc(it.ref)}</span><span class="muted small"> · ${esc(it.topic ?? '')}</span></span><button type="button" class="btn btn-small btn-secondary" data-i="${i}">${r}</button></div>`;
-  });
+  hideFeedback();
+  closeNudge();
+  $('pr').classList.add('finished');
   const done = S.items.filter((/** @type {any} */ it) => statusOf(it) && statusOf(it) !== 'saved');
   const got = done.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + (state(it.id).result?.marksAwarded ?? it.last?.marks ?? 0), 0);
   const of = done.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + it.marks, 0);
   const pct = of ? Math.round((100 * got) / of) : 0;
   const react = reactionFor(pct, done.length);
-  closeNudge();
-  $('qcard').innerHTML = `<div class="summary">${reactionHTML(react.mood, react.line, `<span class="eyebrow">Set finished</span><div class="big">${of ? `${pct}%` : '–'}</div>`)}<p class="muted" style="margin:0">${got} of ${of} marks on ${done.length} of ${S.items.length} questions. Questions you lost marks on come back tomorrow in your daily set.</p>
-    <div class="actions-row"><a class="btn" href="${DASH}">Back to dashboard</a>${S.mode !== 'fix' && S.subject ? `<a class="btn btn-secondary" href="/practice/?mode=fix&amp;subject=${encodeURIComponent(S.subject.code)}">Fix mistakes</a>` : ''}</div></div>`;
-  $('abody').innerHTML = `<div class="box"><h3>Questions</h3>${rows.join('')}</div>`;
+  const secs = S.items.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + elapsedSeconds(state(it.id)), 0);
+  const back = S.items.filter((/** @type {any} */ it) => ['part', 'zero'].includes(statusOf(it))).length;
+  const C = 2 * Math.PI * 52;
+  const today = new Intl.DateTimeFormat('en-AU', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const heading = pct >= 80 ? `${esc(short(S.subject?.name ?? 'Set'))} done for today` : pct >= 50 ? 'Set finished' : 'You got through it';
+  $('qcard').className = 'card hero-done fade';
+  $('qcard').innerHTML = `<small>${esc(today)}</small><h2>${heading}</h2>
+    <div class="score"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * pct) / 100} ${C}"/></svg><div class="c"><b>${of ? got : '–'}</b><span>of ${of} marks</span></div></div>
+      <p>${react.line}</p></div>
+    <div class="dtiles"><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b><span>time</span></div><div><b>${done.length}/${S.items.length}</b><span>answered</span></div><div><b>${back}</b><span>back to fix</span></div></div>
+    <div class="hero-wattle">${reactionHTML(react.mood, '')}</div>`;
+  const rows = S.items.map((/** @type {any} */ it, /** @type {number} */ i) => {
+    const s = state(it.id);
+    const status = statusOf(it);
+    const res = s.result && !s.result.hidden ? `${s.result.marksAwarded} / ${s.result.marksAvailable}` : it.done && it.last ? `${it.last.marks} / ${it.last.of}` : '–';
+    const cls = status === 'full' ? 'ok' : status === 'part' ? 'pa' : status === 'zero' ? 'no' : 'sk';
+    const word = status === 'full' ? 'Full marks' : status === 'part' ? 'Part marks' : status === 'zero' ? 'Not yet' : 'Skipped';
+    return `<div class="qr"><span class="qn ${cls}">${i + 1}</span><span><span class="t">${esc(it.topic ?? it.ref)}</span><span class="m">${esc(it.ref)} · ${it.format === 'multiple_choice' ? 'Multiple choice' : 'Written'} · ${word}</span></span><span class="sc">${res}</span><button type="button" class="btn ghost sm" data-i="${i}">${status === 'full' ? 'Review' : status ? 'Try again' : 'Answer'}</button></div>`;
+  });
+  $('abody').innerHTML = `<div class="panel rev fade"><h3>Your answers</h3><p class="small" style="margin:0 0 6px">Anything short of full marks comes back in a later set.</p>${rows.join('')}</div>`;
   $('abody').querySelectorAll('[data-i]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
+  $('abar').innerHTML = `<a class="btn ghost" href="${DASH}">Back to dashboard</a><span class="sp"></span>${S.mode !== 'fix' && S.subject && back ? `<a class="btn go" href="/practice/?mode=fix&amp;subject=${encodeURIComponent(S.subject.code)}${DEMO_STUDENT ? '&amp;demo=student' : ''}">Fix mistakes${ICON.arrow}</a>` : `<a class="btn go" href="${DASH}">Done${ICON.arrow}</a>`}`;
   renderSetbar();
 }
 
@@ -474,11 +640,13 @@ document.addEventListener('keydown', (e) => {
   const it = S.items[idx];
   const k = e.key.toUpperCase();
   if (it?.format === 'multiple_choice' && it.options.includes(k)) {
-    const b = /** @type {HTMLButtonElement | null} */ (document.querySelector(`.oval[data-o="${k}"]`));
+    const b = /** @type {HTMLButtonElement | null} */ (document.querySelector(`.opt[data-o="${k}"]`));
     if (b && !b.disabled) b.click();
   } else if (e.key === 'ArrowRight') go(idx + 1);
   else if (e.key === 'ArrowLeft') go(idx - 1);
+  else if (e.key === 'Enter' && !$('fsheet').hidden && !(e.target instanceof HTMLButtonElement)) $('fb-next')?.click();
   else if (e.key === 'Enter' && document.getElementById('check') && !(/** @type {HTMLButtonElement} */ ($('check')).disabled)) $('check').click();
+  else if (e.key === 'Escape' && !$('fsheet').hidden) hideFeedback();
 });
 
 // ---- Bound reference ---------------------------------------------------------------------------

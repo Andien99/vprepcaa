@@ -20,17 +20,31 @@
 </header>
 <main class="wide">
   <p id="banner" class="banner toast" role="status" hidden></p>
+  <!-- The focus room: focus bar, question | answer bench, action bar, feedback sheet. -->
   <div id="pr" class="pr">
-    <div class="setbar" id="setbar"><div class="skel" style="min-height:40px;width:100%"></div></div>
-    <section class="card panel qcard" aria-label="Question" id="qcard"></section>
-    <section class="card panel acard" aria-label="Your answer" id="acard"><div class="body" id="abody"></div></section>
+    <div class="fbar" id="setbar"><div class="skel" style="min-height:40px;width:100%"></div></div>
+    <div class="fbody">
+      <section class="card qcard" aria-label="Question" id="qcard"></section>
+      <section class="card acard" aria-label="Your answer"><div class="body" id="abody"></div></section>
+    </div>
+    <div class="abar" id="abar"></div>
+    <div class="fsheet" id="fsheet" hidden></div>
   </div>
 </main>
 <dialog id="confirm" class="sheet-dialog" aria-labelledby="confirm-h">
-  <div id="classes-wrap" style="padding:18px 20px">
-    <h2 id="confirm-h" style="margin-top:0">Hand in your homework?</h2>
+  <div class="dlg-in">
+    <img class="wattle-img dlg-wattle" src="/wattle/checklist.webp" alt="" width="240" height="240">
+    <h2 id="confirm-h">Hand in your homework?</h2>
     <p id="confirm-text" class="muted"></p>
-    <div class="actions-row"><button class="btn" id="confirm-yes" type="button">Hand it in</button><button class="btn btn-secondary" id="confirm-no" type="button">Keep working</button></div>
+    <div class="actions-row"><button class="btn btn-secondary" id="confirm-no" type="button">Keep working</button><button class="btn" id="confirm-yes" type="button">Hand it in</button></div>
+  </div>
+</dialog>
+<dialog id="leave-dlg" class="sheet-dialog" aria-labelledby="leave-h">
+  <div class="dlg-in">
+    <img class="wattle-img dlg-wattle" src="/wattle/thinking.webp" alt="" width="240" height="240">
+    <h2 id="leave-h">Leave this set?</h2>
+    <p class="muted">Your answers so far are saved. You can finish the rest later and keep your streak.</p>
+    <div class="actions-row"><button class="btn btn-secondary" id="leave-stay" type="button">Keep going</button><button class="btn" id="leave-go" type="button">Leave for now</button></div>
   </div>
 </dialog>
 <script type="module" src="/js/practice.js"></script>
