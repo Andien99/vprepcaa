@@ -6,12 +6,16 @@
 import { initHeader } from './header.js';
 import { renderMarkdown, typeset } from './md.js';
 import { InkPad, inkSnapshot } from './ink.js';
+import { renderAccountNav } from './header.js';
+import { DEMO_STUDENT, demoStudentMe, demoApi } from './demo-student.js';
+import { nudge, closeNudge, emptyState, reactionHTML, reactionFor, mountDemoPanel } from './wattle.js';
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const esc = (/** @type {unknown} */ s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TZ = 'Australia/Melbourne';
 const KIND = /** @type {Record<string, string>} */ ({ fix: 'Fix', retrieval: 'Retrieval', strengthen: 'Strengthen', stretch: 'Stretch', new: 'New' });
 const params = new URLSearchParams(location.search);
+const DASH = DEMO_STUDENT ? '/student/?demo=student' : '/student/';
 
 /** @type {any} */ let S = null; // the session from the API
 let idx = 0;
@@ -53,6 +57,7 @@ function toast(/** @type {string} */ text, ok = true, /** @type {{ href: string,
 }
 
 async function api(/** @type {string} */ path, /** @type {RequestInit} */ init = {}) {
+  if (DEMO_STUDENT) return demoApi(path, init);
   const res = await fetch(path, { credentials: 'same-origin', ...init, headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) } });
   if (res.status === 401) {
     location.replace(`/?next=${encodeURIComponent(location.pathname + location.search)}`);
@@ -91,7 +96,7 @@ function renderSetbar() {
     .join('');
   const end = a ? (a.canSubmit ? '<button type="button" class="btn btn-small" id="handin">Hand in</button>' : '') : '<button type="button" class="btn btn-small btn-secondary" id="finish">Finish</button>';
   $('setbar').innerHTML = `
-    <a class="btn btn-secondary btn-small back" href="/student/" aria-label="Back to dashboard">← Dashboard</a>
+    <a class="btn btn-secondary btn-small back" href="${DASH}" aria-label="Back to dashboard">← Dashboard</a>
     <div class="ti"><h1>${esc(S.title)}</h1><div class="sub">${sub}</div></div>
     <div class="chips" role="navigation" aria-label="Questions">${chips}</div>
     <span class="timer" id="timer" title="Time on this question">0:00</span>
@@ -321,6 +326,7 @@ async function postAttempt(/** @type {any} */ it, /** @type {any} */ s, /** @typ
   s.result = data;
   if (isHw()) it.answer = { selectedOption: extra.selectedOption ?? null };
   it.done = true;
+  wattleAfterResult(data);
   return data;
 }
 
@@ -367,7 +373,64 @@ setInterval(() => {
   if (!el || !S?.items.length || finished) return;
   const sec = elapsedSeconds(state(S.items[idx].id));
   el.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  wattleStuckCheck(sec);
 }, 1000);
+
+// ---- Wattle, the study buddy (wattle.js) ---------------------------------------------------
+// Two gentle nudges while answering, each at most once a day per set, and a reaction
+// when a set is finished. Nothing while the student is busy writing or clicking.
+
+/** Stuck: this long on one unanswered question, and this long without touching anything. */
+const STUCK_SECONDS = DEMO_STUDENT ? 25 : 240;
+const IDLE_SECONDS = DEMO_STUDENT ? 8 : 60;
+let lastActivity = performance.now();
+for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => (lastActivity = performance.now()), { passive: true });
+let missesInARow = 0;
+
+function wattleStuck(force = false) {
+  const it = S.items[idx];
+  const canPeek = !isHw() && it.hasSolution;
+  const tough = it.statePct != null && it.statePct < 50 ? `Only ${it.statePct}% of students got full marks on this one, so you're in good company. ` : '';
+  const last = idx === S.items.length - 1;
+  return nudge({
+    id: `stuck:${S.title}`,
+    scope: 'day',
+    force,
+    mood: 'thinking',
+    title: 'Stuck on this one?',
+    text: `${tough}${canPeek ? 'Jot down what you know, peek at the solution, or skip it and come back.' : 'Jot down what you know, or skip it and come back. You can change answers until you hand it in.'}`,
+    actions: [
+      ...(canPeek ? [{ label: 'Show solution', onClick: () => document.getElementById('peek')?.click() }] : []),
+      ...(!last ? [{ label: 'Skip for now', secondary: true, onClick: () => go(idx + 1) }] : []),
+    ],
+  });
+}
+
+function wattleStuckCheck(/** @type {number} */ sec) {
+  const it = S.items[idx];
+  const s = state(it.id);
+  if (s.result || s.marking || (isHw() && it.answer) || (!isHw() && it.done && s.result)) return;
+  if (sec < STUCK_SECONDS || (performance.now() - lastActivity) / 1000 < IDLE_SECONDS) return;
+  wattleStuck();
+}
+
+function wattleRough(force = false) {
+  return nudge({
+    id: `rough:${S.title}`,
+    scope: 'day',
+    force,
+    mood: 'breathe',
+    title: 'Three tough ones in a row.',
+    text: "Take a breath. That's what practice is for: each one comes back in a few days, so you'll get another go.",
+  });
+}
+
+/** After each checked answer: three with no marks in a row gets a kind word. */
+function wattleAfterResult(/** @type {any} */ r) {
+  if (!r || r.hidden) return;
+  missesInARow = r.marksAwarded === 0 ? missesInARow + 1 : 0;
+  if (missesInARow === 3) wattleRough();
+}
 
 function showSummary() {
   finished = true;
@@ -381,8 +444,10 @@ function showSummary() {
   const got = done.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + (state(it.id).result?.marksAwarded ?? it.last?.marks ?? 0), 0);
   const of = done.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + it.marks, 0);
   const pct = of ? Math.round((100 * got) / of) : 0;
-  $('qcard').innerHTML = `<div class="summary"><span class="eyebrow">Set finished</span><div class="big">${of ? `${pct}%` : '–'}</div><p class="muted" style="margin:0">${got} of ${of} marks on ${done.length} of ${S.items.length} questions. Questions you lost marks on come back tomorrow in your daily set.</p>
-    <div class="actions-row"><a class="btn" href="/student/">Back to dashboard</a>${S.mode !== 'fix' && S.subject ? `<a class="btn btn-secondary" href="/practice/?mode=fix&amp;subject=${encodeURIComponent(S.subject.code)}">Fix mistakes</a>` : ''}</div></div>`;
+  const react = reactionFor(pct, done.length);
+  closeNudge();
+  $('qcard').innerHTML = `<div class="summary">${reactionHTML(react.mood, react.line, `<span class="eyebrow">Set finished</span><div class="big">${of ? `${pct}%` : '–'}</div>`)}<p class="muted" style="margin:0">${got} of ${of} marks on ${done.length} of ${S.items.length} questions. Questions you lost marks on come back tomorrow in your daily set.</p>
+    <div class="actions-row"><a class="btn" href="${DASH}">Back to dashboard</a>${S.mode !== 'fix' && S.subject ? `<a class="btn btn-secondary" href="/practice/?mode=fix&amp;subject=${encodeURIComponent(S.subject.code)}">Fix mistakes</a>` : ''}</div></div>`;
   $('abody').innerHTML = `<div class="box"><h3>Questions</h3>${rows.join('')}</div>`;
   $('abody').querySelectorAll('[data-i]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
   renderSetbar();
@@ -401,6 +466,7 @@ $('confirm-yes').addEventListener('click', async () => {
   toast(data.status === 'marked' ? 'Handed in and marked.' : 'Handed in.');
   st.clear();
   await load(idx);
+  nudge({ id: `handin:${S.assignment?.id}`, scope: 'ever', mood: 'checklist', title: 'Handed in!', text: "That's one off the list. Your teacher can see it now." });
 });
 
 document.addEventListener('keydown', (e) => {
@@ -473,7 +539,7 @@ async function load(/** @type {number | null} */ at = null) {
   const { status, data } = await api(`/api/v1/practice/session?${q}`);
   if (status !== 200) {
     const msg = /** @type {Record<string, string>} */ ({ students_only: 'Practice sets are for student accounts.', chapter_locked: "Your teacher hasn't opened this chapter yet.", not_found: "That set doesn't exist or isn't open yet." })[data.error] ?? 'This set could not load.';
-    $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="/student/">← Dashboard</a><div class="ti"><h1>${esc(msg)}</h1></div>`;
+    $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="${DASH}">← Dashboard</a><div class="ti"><h1>${esc(msg)}</h1></div>`;
     $('qcard').innerHTML = '';
     $('abody').innerHTML = '';
     return;
@@ -481,8 +547,8 @@ async function load(/** @type {number | null} */ at = null) {
   S = data;
   await loadRefs();
   if (!S.items.length) {
-    $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="/student/">← Dashboard</a><div class="ti"><h1>${esc(S.title)}</h1><div class="sub">Nothing to do here right now.</div></div>`;
-    $('qcard').innerHTML = `<div class="empty">${S.mode === 'fix' ? 'No questions to fix. Nice work.' : 'No questions in this set yet.'}</div>`;
+    $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="${DASH}">← Dashboard</a><div class="ti"><h1>${esc(S.title)}</h1><div class="sub">Nothing to do here right now.</div></div>`;
+    $('qcard').innerHTML = S.mode === 'fix' ? emptyState('cheer', '<b>No questions to fix.</b>You won back every mark. Nice work.', true) : emptyState('confused', 'No questions in this set yet.', true);
     $('abody').innerHTML = '';
     return;
   }
@@ -492,5 +558,35 @@ async function load(/** @type {number | null} */ at = null) {
 }
 
 document.body.classList.add('app');
-initHeader();
+if (DEMO_STUDENT) {
+  renderAccountNav(/** @type {any} */ (demoStudentMe));
+  mountDemoPanel({
+    title: 'Preview: Wattle',
+    note: `Made-up questions, no sign-in. Wattle offers help after ${STUCK_SECONDS}s on one question with ${IDLE_SECONDS}s of no clicks (4 min and 1 min for real), or after 3 misses in a row.`,
+    links: [
+      { label: 'Dashboard', href: '/student/?demo=student' },
+      { label: 'Practice set', href: '/practice/?demo=student' },
+      { label: 'Homework set', href: '/practice/?demo=student&set=homework' },
+    ],
+    actions: [
+      { label: 'Show "stuck" now', run: () => S && wattleStuck(true) },
+      { label: 'Show "3 misses in a row" now', run: () => S && wattleRough(true) },
+      { label: 'Finish the set: great score', run: () => demoFinish(1) },
+      { label: 'Finish the set: middling score', run: () => demoFinish(0.6) },
+      { label: 'Finish the set: tough score', run: () => demoFinish(0.2) },
+    ],
+  });
+} else initHeader();
 load();
+
+/** Previews: fill in made-up results and show the end of the set. */
+function demoFinish(/** @type {number} */ share) {
+  if (!S || isHw()) return;
+  let budget = Math.round(share * S.items.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + it.marks, 0));
+  for (const it of S.items) {
+    const m = Math.min(it.marks, budget);
+    budget -= m;
+    state(it.id).result = { marksAwarded: m, marksAvailable: it.marks, isCorrect: m >= it.marks };
+  }
+  showSummary();
+}

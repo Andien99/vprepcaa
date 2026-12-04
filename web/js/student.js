@@ -7,6 +7,8 @@ import { getMe, getDashboard, signOut, finishJoin, joinClass, listSubjects, crea
 import { renderAccountNav } from './header.js';
 import { mountTeacherDashboard } from './teacher.js';
 import { demoAllowed, demoMe, demoOverview, demoRoster } from './demo-teacher.js';
+import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
+import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
 
 const DEMO = new URLSearchParams(location.search).get('demo') === 'teacher' && demoAllowed();
 
@@ -108,15 +110,16 @@ function renderHero(d, me) {
   const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const n = d.recommended.next;
   const st = d.streak;
-  const flame = `<div class="flame ${st.current ? '' : 'cold'}" title="Best streak: ${st.best} days">${flameSVG()}<b>${st.current}</b><span>day streak</span></div>`;
+  const flame = `${wattleHero(d, me)}<div class="flame ${st.current ? '' : 'cold'}" title="Best streak: ${st.best} days">${flameSVG()}<b>${st.current}</b><span>day streak</span></div>`;
   if (!n) {
-    $('hero').innerHTML = `<div class="dhero"><div class="copy"><span class="hi">${hello}, ${esc(first)}</span><h1>${d.subjects.length ? "You're all set" : 'Join your class to get started'}</h1><p class="detail">${d.subjects.length ? 'Nothing is due right now.' : 'Ask your teacher for the 6-character class code.'}</p>${d.subjects.length ? '' : '<div class="actions"><button type="button" class="btn" id="hero-join">Join a class</button></div>'}</div>${flame}</div>`;
+    $('hero').innerHTML = `<div class="dhero has-wattle"><div class="copy"><span class="hi">${hello}, ${esc(first)}</span><h1>${d.subjects.length ? "You're all set" : 'Join your class to get started'}</h1><p class="detail">${d.subjects.length ? 'Nothing is due right now.' : 'Ask your teacher for the 6-character class code.'}</p>${d.subjects.length ? '' : '<div class="actions"><button type="button" class="btn" id="hero-join">Join a class</button></div>'}</div>${flame}</div>`;
     document.getElementById('hero-join')?.addEventListener('click', () => /** @type {HTMLDialogElement} */ ($('classes-dialog')).showModal());
+    wireWattleHero(d, me);
     return;
   }
   const also = d.recommended.also.map((/** @type {any} */ a) => `<a href="${esc(a.href)}" title="${esc(a.detail)}">${esc(a.title)}</a>`).join('');
   $('hero').innerHTML = `
-    <div class="dhero ${n.urgency === 'high' ? 'urgent' : ''}">
+    <div class="dhero has-wattle ${n.urgency === 'high' ? 'urgent' : ''}">
       <div class="copy">
         <span class="hi">${hello}, ${esc(first)} <span class="eyebrow">${n.urgency === 'high' ? 'Do this first' : 'Recommended next'}</span></span>
         <h1>${esc(n.title)}</h1>
@@ -125,6 +128,74 @@ function renderHero(d, me) {
       </div>
       ${flame}
     </div>`;
+  wireWattleHero(d, me);
+}
+
+// ---- Wattle, the study buddy (wattle.js) ---------------------------------------------------
+
+const MILESTONES = [3, 7, 14, 21, 30, 50, 75, 100];
+// While Wattle is talking in the corner, the hero's Wattle steps out (one Wattle at a time).
+document.addEventListener('wattle:nudge', (e) => document.getElementById('wattle-hero')?.classList.toggle('away', !!(/** @type {CustomEvent} */ (e).detail)));
+
+/** What Wattle says in the hero today: one short line, picked from the dashboard. */
+function wattleLine(/** @type {any} */ d) {
+  const st = d.streak;
+  const hour = Number(new Intl.DateTimeFormat('en-AU', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+  const dailyLeft = d.daily.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.total - s.done, 0);
+  const dailyAll = d.daily.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.total, 0);
+  const overdue = d.homework.filter((/** @type {any} */ h) => h.state === 'overdue');
+  const fresh = d.recent.find((/** @type {any} */ r) => r.markedByTeacher && r.pct != null && r.pct >= 80 && dayDiff(r.date, d.today) <= 3);
+  const fix = d.subjects.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + (s.fixDue ?? 0), 0);
+  if (!d.subjects.length) return { mood: 'wave', text: "Hi, I'm <b>Wattle</b>. Once you're in a class, I'll help you keep on top of it." };
+  if (overdue.length) return { mood: 'thinking', text: `<b>${esc(overdue[0].title)}</b> is overdue. Even a couple of questions today is a good start.` };
+  if (!d.recent.length && !st.best) return { mood: 'wave', text: "Hi, I'm <b>Wattle</b>, your study buddy. Today's questions are picked just for you." };
+  if (dailyAll && !dailyLeft) return { mood: 'cheer', text: "<b>All of today's questions are done.</b> Nice work. Go rest that brain." };
+  if (st.current >= 2 && !st.today && hour >= 17) return { mood: 'you-got-this', text: `Your <b>${st.current}-day streak</b> is still waiting for today. One question keeps it going.` };
+  if (fresh) return { mood: 'happy', text: `<b>${fresh.pct}% on ${esc(fresh.title)}.</b> Your teacher marked it. Ripper!` };
+  if (fix >= 2) return { mood: 'checklist', text: `<b>${fix} questions to fix</b> are in today's sets. They're the quickest marks you'll win back.` };
+  if (dailyLeft) return { mood: 'wave', text: `Today's set is about <b>${d.daily.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.marks, 0)} marks</b>. Let's knock it over.` };
+  return { mood: 'happy', text: 'Nothing due right now. Good time to try a chapter you haven\'t started.' };
+}
+
+/** Wattle in the hero: always there, with a line that can be closed for the day. */
+function wattleHero(/** @type {any} */ d, /** @type {any} */ me) {
+  const quiet = isQuiet();
+  const line = wattleLine(d);
+  const talk = !quiet && !seen('hero-line', 'day') && !nudgeOpen();
+  return `<div class="wh ${quiet ? 'quiet' : ''}" id="wattle-hero">${talk ? `<div class="say" role="status"><button type="button" class="x" aria-label="Hide for today">×</button>${line.text}</div>` : ''}<button type="button" class="wattle-btn" aria-label="${quiet ? "Wattle's tips are off. Turn them back on" : 'Wattle, your study buddy'}" title="${quiet ? "Wattle's tips are off. Click to turn them back on." : 'Wattle, your study buddy'}">${wattleImg(/** @type {any} */ (line.mood))}</button></div>`;
+}
+function wireWattleHero(/** @type {any} */ d, /** @type {any} */ me) {
+  const box = document.getElementById('wattle-hero');
+  if (!box) return;
+  box.querySelector('.x')?.addEventListener('click', () => {
+    markSeen('hero-line', 'day');
+    box.querySelector('.say')?.remove();
+  });
+  box.querySelector('.wattle-btn')?.addEventListener('click', () => {
+    if (isQuiet()) {
+      setQuiet(false);
+      renderHero(d, me);
+      return;
+    }
+    // Tapping Wattle brings today's line back if it was closed.
+    if (!box.querySelector('.say')) {
+      forget('hero-line', 'day');
+      renderHero(d, me);
+    }
+  });
+}
+
+/** Streak milestones (3, 7, 14... days): Wattle cheers once for each, the day it's reached. */
+function wattleMilestone(/** @type {any} */ d) {
+  const st = d.streak;
+  if (!st.today || !MILESTONES.includes(st.current)) return false;
+  return nudge({
+    id: `streak-${st.current}`,
+    scope: 'ever',
+    mood: 'cheer',
+    title: `${st.current} days in a row!`,
+    text: st.current >= 14 ? "That's not luck any more, that's a habit. I'm proud of you." : st.current >= 7 ? 'A whole week of daily questions. This is how the exam gets easier.' : "Three days running. You're building something here.",
+  });
 }
 
 /** @param {any} d */
@@ -147,7 +218,7 @@ function renderToday(d) {
   $('today-date').textContent = fmtDay(d.today, { weekday: 'long', day: 'numeric', month: 'long' });
   if (!d.daily.length) {
     $('today-tabs').innerHTML = '';
-    $('today').innerHTML = `<div class="empty">No daily questions yet. They appear once your teacher opens a chapter${d.subjects.length ? '' : ' and you have joined a class'}.</div>`;
+    $('today').innerHTML = emptyState('thinking', `<b>No daily questions yet.</b>They appear once your teacher opens a chapter${d.subjects.length ? '' : ' and you have joined a class'}.`);
     return;
   }
   // Open on the first subject with questions left (or keep the one the student picked).
@@ -190,7 +261,7 @@ function renderHomework(d) {
   const open = hw.filter((/** @type {any} */ h) => h.canStillSubmit).length;
   $('hw-count').textContent = hw.length ? `${open} to do` : '';
   if (!hw.length) {
-    $('homework').innerHTML = '<div class="empty">No homework set right now.</div>';
+    $('homework').innerHTML = emptyState('sleepy', "<b>No homework right now.</b>I'm having a nap too. I'll be up when your teacher sets some.");
     return;
   }
   // To-do first (soonest due), then submitted and marked work.
@@ -291,7 +362,7 @@ function renderStreak(d) {
 /** @param {any} d */
 function renderRecent(d) {
   if (!d.recent.length) {
-    $('recent').innerHTML = '<div class="empty">Your results will show here after you answer some questions.</div>';
+    $('recent').innerHTML = emptyState('wave', '<b>Nothing here yet.</b>Your results land here after you answer a few questions.');
     return;
   }
   $('recent').innerHTML = d.recent
@@ -329,6 +400,11 @@ function renderDashboard(d, me) {
   renderProgress(d);
   renderRecent(d);
   watchScroll();
+  // One bubble at a time: a milestone cheer replaces the hero's line.
+  if (wattleMilestone(d)) {
+    document.querySelector('#wattle-hero .say')?.remove();
+    document.getElementById('wattle-hero')?.classList.add('away');
+  }
 }
 
 // ---- Classes (kept from the earlier page) ----------------------------------------------
@@ -409,7 +485,7 @@ function addClassesButton(label = 'My classes') {
 let me = null;
 
 async function refresh() {
-  me = DEMO ? demoMe : await getMe();
+  me = DEMO ? demoMe : DEMO_STUDENT ? demoStudentMe : await getMe();
   if (!me) {
     location.replace('/');
     return null;
@@ -437,10 +513,10 @@ async function refresh() {
     document.body.classList.add('app');
     addClassesButton();
     try {
-      const d = await getDashboard();
+      const d = DEMO_STUDENT ? demoDashboard() : await getDashboard();
       if (d) renderDashboard(d, me);
     } catch {
-      $('hero').innerHTML = '<div class="banner banner-error">Your dashboard could not load. Refresh to try again.</div>';
+      $('hero').innerHTML = `<div class="banner banner-error wattle-empty" style="display:flex;align-items:center;gap:12px">${wattleImg('confused')}<p style="margin:0">Your dashboard could not load. Refresh to try again.</p></div>`;
     }
   } else {
     // Teachers: the class dashboard fills the page; classes and create-class open in a dialog.
@@ -469,6 +545,21 @@ async function main() {
   if (!signedIn) return;
   if (DEMO) {
     setupRoster();
+    return;
+  }
+  if (DEMO_STUDENT) {
+    mountDemoPanel({
+      title: 'Preview: Wattle',
+      note: 'Made-up student, no sign-in. Pick a situation to see what Wattle says.',
+      links: [
+        { label: 'A normal school day', href: '/student/?demo=student' },
+        { label: '7-day streak reached', href: '/student/?demo=student&state=streak' },
+        { label: 'All done for today', href: '/student/?demo=student&state=done' },
+        { label: 'Brand-new student (empty states)', href: '/student/?demo=student&state=new' },
+        { label: 'Practice set', href: '/practice/?demo=student' },
+        { label: 'Homework set', href: '/practice/?demo=student&set=homework' },
+      ],
+    });
     return;
   }
   const params = new URLSearchParams(location.search);

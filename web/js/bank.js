@@ -4,6 +4,7 @@
 // see it with its solution; practise a selection. Staff: edit questions, solutions and
 // images, add new papers and their questions; admins also edit question types and areas.
 import { initHeader } from './header.js';
+import { emptyState } from './wattle.js';
 import { renderMarkdown, typeset } from './md.js';
 import { questionName, paperCode, parseQuestionName, COLOURS } from './naming.js';
 
@@ -324,7 +325,7 @@ function renderTable() {
     }
     for (const [, g] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) body += `<tr class="gh"><td colspan="10">${g.label}<span class="muted">${g.rows.length}</span></td></tr>${g.rows.map(rowHTML).join('')}`;
   } else body = list.map(rowHTML).join('');
-  $('tblwrap').innerHTML = list.length ? `<table class="nt-table">${head}<tbody>${body}</tbody></table>` : '<div class="empty" style="margin:16px">No questions match. Try clearing a filter.</div>';
+  $('tblwrap').innerHTML = list.length ? `<table class="nt-table">${head}<tbody>${body}</tbody></table>` : `<div style="margin:16px">${emptyState('confused', '<b>No questions match.</b>Try clearing a filter or two.')}</div>`;
   $('locked').textContent = !staff() && lockedCount ? `${lockedCount} more questions are in chapters your teacher hasn't opened yet.` : '';
   $('tblwrap').querySelectorAll('tr.row').forEach((/** @type {any} */ tr) =>
     tr.addEventListener('click', (/** @type {any} */ e) => {
