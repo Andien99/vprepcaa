@@ -13,7 +13,7 @@
     "db:seed:local": "wrangler d1 execute vprepcaa-db --local --file=seeds/dev.sql && wrangler d1 execute vprepcaa-db --local --file=seeds/dev-dashboard.sql",
     "test:db": "node --no-warnings tests/db/schema.test.mjs",
     "test:auth": "node --no-warnings tests/auth/auth-writes.test.mjs",
-    "test": "npm run test:db && npm run test:auth && npm run test:join && npm run test:dashboard && npm run test:practice && npm run test:bank && npm run test:onboarding && npm run test:reference && npm run test:teacher",
+    "test": "npm run test:db && npm run test:auth && npm run test:join && npm run test:dashboard && npm run test:practice && npm run test:bank && npm run test:onboarding && npm run test:reference && npm run test:teacher && npm run test:homework",
     "db:migrate:preview": "wrangler d1 migrations apply vprepcaa-db-preview --remote --config wrangler.preview-migrations.jsonc",
     "test:join": "node --no-warnings tests/auth/join.test.mjs",
     "test:dashboard": "node --no-warnings tests/dashboard/dashboard.test.mjs",
@@ -23,7 +23,8 @@
     "test:bank": "node --no-warnings tests/bank/bank.test.mjs",
     "test:onboarding": "node --no-warnings tests/onboarding/onboarding.test.mjs",
     "test:reference": "node --no-warnings tests/reference/reference.test.mjs",
-    "test:teacher": "node --no-warnings tests/teacher/teacher.test.mjs"
+    "test:teacher": "node --no-warnings tests/teacher/teacher.test.mjs",
+    "test:homework": "node --no-warnings tests/homework/homework.test.mjs"
   },
   "dependencies": {
     "better-auth": "^1.7.25",

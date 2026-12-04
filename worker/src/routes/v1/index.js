@@ -6,6 +6,7 @@ import { normaliseCode, findClassByCode, enrolStudent, listMyClasses, createClas
 import { makeJoinCookie, clearJoinCookie, readJoinCode } from '../../lib/join-cookie.js';
 import { buildDashboard } from '../../lib/dashboard.js';
 import { buildClassOverview } from '../../lib/teacher.js';
+import { listHomework, getHomework, createHomework, updateHomework, removeHomework } from '../../lib/homework.js';
 import { buildSession, questionAccess, getSolution, recordAttempt, submitHomework, PracticeError } from '../../lib/practice.js';
 import { getProfile, saveProfile, claimInvites, listInvites, addInvites, removeInvite, ProfileError } from '../../lib/profile.js';
 import { listReference, referenceIds, addItem, updateItem, removeItem, saveWorking, getWorking, saveSettings, ReferenceError } from '../../lib/reference.js';
@@ -333,6 +334,18 @@ v1.post('/classes', requireUser, requireTeacher, async (c) => {
 
 /** Teacher dashboard for one class: students, activity, topics, homework and latest answers. */
 v1.get('/classes/:id/overview', requireUser, prof((c) => buildClassOverview(c.env.DB, c.var.user, c.req.param('id'))));
+
+// ---- Homework (teachers) ---------------------------------------------------------------
+/** The class's homework, newest first. */
+v1.get('/classes/:id/homework', requireUser, prof((c) => listHomework(c.env.DB, c.var.user, c.req.param('id'))));
+/** Sets homework: { title, dueAt, instructions?, solutionsVisibility?, allowLate?, questionIds, draft? }. */
+v1.post('/classes/:id/homework', sameOriginEarly, requireUser, prof(async (c) => createHomework(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
+/** One homework with its questions. */
+v1.get('/homework/:id', requireUser, prof((c) => getHomework(c.env.DB, c.var.user, c.req.param('id'))));
+/** Changes details, questions (until started) or status ('published' | 'closed'). */
+v1.patch('/homework/:id', sameOriginEarly, requireUser, prof(async (c) => updateHomework(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
+/** Deletes homework nobody has handed in. */
+v1.delete('/homework/:id', sameOriginEarly, requireUser, prof((c) => removeHomework(c.env.DB, c.var.user, c.req.param('id'))));
 
 /** The class's email list (who has joined) and its students. */
 v1.get('/classes/:id/invites', requireUser, prof((c) => listInvites(c.env.DB, c.var.user, c.req.param('id'))));

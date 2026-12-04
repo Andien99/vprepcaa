@@ -68,6 +68,7 @@ export async function listMyClasses(db, /** @type {string} */ userId) {
       name: schema.classes.name,
       academicYear: schema.classes.academicYear,
       subjectName: schema.subjects.name,
+      subjectCode: schema.subjects.code,
       myRole: schema.classMembers.role,
       joinCode: schema.classes.joinCode,
       studentCount: sql`(SELECT count(*) FROM class_members m WHERE m.class_id = ${schema.classes.id} AND m.role = 'student')`.mapWith(Number),

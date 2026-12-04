@@ -206,3 +206,28 @@ export function demoRoster(/** @type {string} */ classId) {
     students: o.students.map((s, i) => ({ id: s.id, name: s.name, email: s.email, yearLevel: s.yearLevel, joinedAt: Date.now() - (40 + i) * DAY, via: i % 3 ? 'email' : 'code' })),
   };
 }
+
+/** Made-up bank rows and chapters for the homework builder in demo mode. */
+export function demoBank(/** @type {string} */ subjectCode) {
+  const r = rng(`bank-${subjectCode}`);
+  const topics = TOPICS[subjectCode] ?? TOPICS.GEN34;
+  const chapters = [...new Set(topics.map((t) => t.chapter))].map((title, i) => ({ id: `demo-ch${i}`, title, topics: topics.filter((t) => t.chapter === title).map((t) => ({ id: `demo-tp-${t.code}`, code: t.code, title: t.title })) }));
+  /** @type {any[]} */ const questions = [];
+  const seen = new Set();
+  for (let year = 2024; year >= 2017; year--)
+    for (const exam of ['E1', 'E2'])
+      for (let n = 1; n <= 4; n++) {
+        const t = topics[Math.floor(r() * topics.length)];
+        const mc = exam === 'E1' && subjectCode === 'GEN34' ? true : r() < 0.45;
+        const name = `${year} ${exam} ${mc ? 'MC' : 'Q'}${n + Math.floor(r() * 6)}`;
+        if (seen.has(name)) continue;
+        seen.add(name);
+        const pct = Math.round(25 + r() * 65);
+        questions.push({
+          id: `demo-q-${questions.length}`, name, year, exam, format: mc ? 'multiple_choice' : 'short_answer', marks: mc ? 1 : 1 + Math.floor(r() * 4),
+          difficulty: pct > 65 ? 'easy' : pct > 45 ? 'medium' : 'hard', statePct: pct, active: true, inStudyDesign: true,
+          topicId: `demo-tp-${t.code}`, topic: t.title, chapterId: chapters.find((c) => c.title === t.chapter)?.id, hasImage: false,
+        });
+      }
+  return { chapters, questions };
+}
