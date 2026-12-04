@@ -325,3 +325,6 @@ main.wide:has(.td) { max-width: 1480px; }
 .hwn span { display: block; font-size: .72rem; color: var(--ink-3); margin-top: 3px; }
 .td .hwrow .tg { grid-column: 1 / -1; justify-self: start; }
 .td-recent .res .t { font-size: .9rem; }
+.td .hwrow a.t { display: block; color: inherit; text-decoration: none; }
+.td .hwrow a.t:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+#td-hw-set { font-weight: 600; }

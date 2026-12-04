@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set homework | vprepcaa</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/css/site.css">
+<link rel="stylesheet" href="/css/dashboard.css">
+<link rel="stylesheet" href="/css/homework.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/"><img src="/logo.png" alt="" width="34" height="34">vprepcaa</a>
+  <nav id="account-nav" aria-label="Account"></nav>
+</header>
+<main class="wide hwb-main">
+  <p id="banner" class="banner toast" role="status" hidden></p>
+  <div id="hwb" class="hwb"><div class="skel" style="min-height:420px"></div></div>
+</main>
+<dialog id="preview" class="sheet-dialog hwb-preview" aria-labelledby="preview-h">
+  <div class="card">
+    <div class="page-head"><h2 id="preview-h" style="margin:0"></h2><button type="button" class="btn btn-secondary btn-small" id="preview-close">Close</button></div>
+    <div id="preview-body"></div>
+  </div>
+</dialog>
+<script type="module" src="/js/homework.js"></script>
+</body>
+</html>

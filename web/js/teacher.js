@@ -95,7 +95,7 @@ export function mountTeacherDashboard(opts) {
           <div id="td-topics"></div>
         </section>
         <section class="card" aria-labelledby="td-hw-h">
-          <div class="card-h"><h2 id="td-hw-h">Homework</h2><span class="muted small" id="td-hw-n"></span></div>
+          <div class="card-h"><h2 id="td-hw-h">Homework</h2><span class="muted small"><span id="td-hw-n"></span> <a id="td-hw-set" href="#">Set homework</a></span></div>
           <div id="td-hw"></div>
         </section>
         <section class="card" aria-labelledby="td-rc-h">
@@ -121,7 +121,8 @@ export function mountTeacherDashboard(opts) {
       <div class="td-code">
         ${cls?.joinCode ? `<span class="lbl">Class code</span><code>${esc(cls.joinCode)}</code>` : ''}
         <div class="row">
-          ${cls?.joinCode ? '<button type="button" class="btn btn-small" id="td-copy">Copy join link</button>' : ''}
+          ${cls ? `<a class="btn btn-small" href="${hwUrl()}">Set homework</a>` : ''}
+          ${cls?.joinCode ? `<button type="button" class="btn btn-small btn-glass" id="td-copy">Copy join link</button>` : ''}
           <button type="button" class="btn btn-small btn-glass" id="td-roster">Students and emails</button>
           <button type="button" class="btn btn-small btn-glass" id="td-manage">Manage classes</button>
         </div>
@@ -225,9 +226,18 @@ export function mountTeacherDashboard(opts) {
       : '<div class="empty">Topics show up here once students have answered a few questions.</div>';
   }
 
+  /** The homework page for this class, optionally opening one homework to edit. */
+  function hwUrl(/** @type {string} */ edit = '') {
+    const q = new URLSearchParams({ class: state.classId ?? '' });
+    if (edit) q.set('edit', edit);
+    if (opts.demo) q.set('demo', 'teacher');
+    return `/homework/?${q}`;
+  }
+
   function renderHomework() {
     const hw = state.data?.homework ?? [];
-    $('td-hw-n').textContent = hw.length ? `${hw.length} set` : '';
+    $('td-hw-n').textContent = hw.length ? `${hw.length} set ·` : '';
+    /** @type {HTMLAnchorElement} */ ($('td-hw-set')).href = hwUrl();
     const now = Date.now();
     $('td-hw').innerHTML = hw.length
       ? `<div class="hw">${hw
@@ -235,7 +245,7 @@ export function mountTeacherDashboard(opts) {
           .map((/** @type {any} */ h) => {
             const share = h.students ? Math.round((100 * h.handedIn) / h.students) : 0;
             const past = h.dueAt != null && h.dueAt < now;
-            return `<div class="hwrow"><div><div class="t">${esc(h.title)}</div>
+            return `<div class="hwrow"><div><a class="t" href="${hwUrl(h.id)}">${esc(h.title)}</a>
               <div class="m"><span>${h.dueAt ? `${past ? 'Was due' : 'Due'} ${esc(dueFmt.format(new Date(h.dueAt)))}` : 'No due date'}</span><span>${h.questions} question${h.questions === 1 ? '' : 's'}</span>${h.avgPct != null ? `<span>Average ${h.avgPct}%</span>` : ''}</div></div>
               <div class="hwn"><b class="num">${h.handedIn}</b><small>/${h.students}</small><span>handed in</span></div>
               ${h.toMark ? `<span class="tg warn">${h.toMark} to mark</span>` : h.late ? `<span class="tg line">${h.late} late</span>` : ''}
