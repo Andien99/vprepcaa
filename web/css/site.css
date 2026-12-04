@@ -43,7 +43,7 @@ footer { text-align: center; padding: 1.5rem; font-size: .9rem; color: var(--ink
 /* Header: pixel brand left, account top right, white like Pixel Practice */
 .site-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: rgba(255, 255, 255, .96); backdrop-filter: blur(6px); border-bottom: 1px solid var(--rule); padding: .6rem max(1rem, env(safe-area-inset-left)); min-height: 3.6rem; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-family: var(--f-pixel); font-weight: 600; font-size: 1.35rem; letter-spacing: .01em; }
-.brand img { width: 26px; height: 19px; image-rendering: pixelated; }
+.brand img { width: 34px; height: 34px; object-fit: contain; -webkit-user-drag: none; user-select: none; }
 #account-nav { display: flex; align-items: center; gap: .6rem; }
 .nav-name { color: var(--ink-2); font-size: .95rem; font-weight: 600; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); background: var(--accent-soft); color: var(--ink); display: inline-grid; place-items: center; font-family: var(--f-pixel); font-weight: 600; overflow: hidden; flex: none; }
