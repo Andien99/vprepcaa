@@ -113,7 +113,7 @@ function renderHero(d, me) {
   $('hero').innerHTML = `
     <div class="dhero ${n.urgency === 'high' ? 'urgent' : ''}">
       <div class="copy">
-        <span class="hi">${hello}, ${esc(first)} <span class="eyebrow">· ${n.urgency === 'high' ? 'Do this first' : 'Recommended next'}</span></span>
+        <span class="hi">${hello}, ${esc(first)} <span class="eyebrow">${n.urgency === 'high' ? 'Do this first' : 'Recommended next'}</span></span>
         <h1>${esc(n.title)}</h1>
         <p class="detail">${esc(n.detail)}</p>
         <div class="actions"><a class="btn" href="${esc(n.href)}">${esc(n.cta)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>${also ? `<span class="muted small">or</span><span class="also">${also}</span>` : ''}</div>
