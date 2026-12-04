@@ -113,3 +113,11 @@
   body.app .qimg { flex: 1; min-height: 0; }
   body.app .acard .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; margin-right: -8px; padding-right: 8px; }
 }
+
+/* Bound reference button (question header) */
+.refbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 10px; border: 1.5px solid var(--rule); background: #fff; font: inherit; font-size: .85rem; font-weight: 650; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.refbtn svg { width: 16px; height: 16px; flex: none; }
+.refbtn:hover { border-color: var(--grid-strong); color: var(--ink); }
+.refbtn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
+.refbtn:disabled { opacity: .6; cursor: progress; }
+.toast-link { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; margin-left: 4px; }

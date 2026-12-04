@@ -163,3 +163,44 @@ export class InkPad {
     for (const s of this.strokes) for (let i = 1; i < s.p.length; i++) this.drawSeg(s, i);
   }
 }
+
+/**
+ * A PNG of the working, cropped to the ink with a small margin, on white. Used for the
+ * bound reference. Returns null when nothing is written.
+ * @param {Stroke[]} strokes
+ * @param {number} [width] pixel width the pad is drawn at
+ * @returns {Promise<{ blob: Blob, w: number, h: number } | null>}
+ */
+export async function inkSnapshot(strokes, width = 900) {
+  const pts = (strokes ?? []).flatMap((s) => s.p);
+  if (!pts.length) return null;
+  const pad = 0.025;
+  const x0 = Math.max(0, Math.min(...pts.map((p) => p[0])) - pad);
+  const y0 = Math.max(0, Math.min(...pts.map((p) => p[1])) - pad);
+  const x1 = Math.min(1, Math.max(...pts.map((p) => p[0])) + pad);
+  const y1 = Math.max(...pts.map((p) => p[1])) + pad;
+  const w = Math.max(40, Math.round((x1 - x0) * width));
+  const h = Math.max(30, Math.min(5800, Math.round((y1 - y0) * width)));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const s of strokes) {
+    ctx.strokeStyle = s.c;
+    for (let i = 1; i < s.p.length; i++) {
+      const a = s.p[i - 1];
+      const b = s.p[i];
+      ctx.lineWidth = s.w * (0.55 + b[2]) * Math.max(1, width / 700);
+      ctx.beginPath();
+      ctx.moveTo((a[0] - x0) * width, (a[1] - y0) * width);
+      ctx.lineTo((b[0] - x0) * width, (b[1] - y0) * width);
+      ctx.stroke();
+    }
+  }
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  return blob ? { blob: /** @type {Blob} */ (blob), w, h } : null;
+}

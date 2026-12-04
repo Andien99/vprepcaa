@@ -744,3 +744,65 @@ export const questionStars = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.questionId] })],
 );
+
+// ===========================================================================
+// BOUND REFERENCE (migration 0010)
+// A student's printable bound reference: the questions they added, how each one prints,
+// and the print layout they last used per subject.
+// ===========================================================================
+
+export const boundReferenceItems = sqliteTable(
+  'bound_reference_items',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    questionId: text('question_id').notNull().references(() => questions.id, { onDelete: 'cascade' }),
+    subjectId: text('subject_id').notNull().references(() => subjects.id, { onDelete: 'cascade' }),
+    title: text('title'), // NULL: the question's name
+    studyAreaId: text('study_area_id').references(() => studyAreas.id, { onDelete: 'set null' }), // NULL: the question's own area
+    note: text('note'),
+    showQuestion: bool('show_question').notNull().default(true),
+    showSolution: bool('show_solution').notNull().default(true),
+    showWorking: bool('show_working').notNull().default(true),
+    showNote: bool('show_note').notNull().default(true),
+    scale: real('scale').notNull().default(1),
+    position: integer('position').notNull().default(0),
+    workingKey: text('working_key'),
+    workingW: integer('working_w'),
+    workingH: integer('working_h'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('ux_bound_reference_items').on(t.userId, t.questionId),
+    index('ix_bound_reference_items_user').on(t.userId, t.subjectId, t.position),
+    check('ck_bound_reference_items_title', sql`${t.title} IS NULL OR length(${t.title}) BETWEEN 1 AND 80`),
+    check('ck_bound_reference_items_note', sql`${t.note} IS NULL OR length(${t.note}) <= 500`),
+    check('ck_bound_reference_items_scale', sql`${t.scale} BETWEEN 0.6 AND 1.6`),
+  ],
+);
+
+export const boundReferenceSettings = sqliteTable(
+  'bound_reference_settings',
+  {
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    subjectId: text('subject_id').notNull().references(() => subjects.id, { onDelete: 'cascade' }),
+    layout: text('layout').notNull().default('two'), // 'full' | 'two' | 'cards' | 'summary'
+    paper: text('paper').notNull().default('A4'), // 'A4' | 'A5'
+    flow: bool('flow').notNull().default(true),
+    contents: bool('contents').notNull().default(true),
+    tabs: bool('tabs').notNull().default(true),
+    size: real('size').notNull().default(1),
+    showQuestion: bool('show_question').notNull().default(true),
+    showSolution: bool('show_solution').notNull().default(true),
+    showWorking: bool('show_working').notNull().default(true),
+    showNote: bool('show_note').notNull().default(true),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.subjectId] }),
+    check('ck_bound_reference_settings_layout', sql`${t.layout} IN ('full', 'two', 'cards', 'summary')`),
+    check('ck_bound_reference_settings_paper', sql`${t.paper} IN ('A4', 'A5')`),
+    check('ck_bound_reference_settings_size', sql`${t.size} BETWEEN 0.6 AND 1.4`),
+  ],
+);

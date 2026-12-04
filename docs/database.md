@@ -14,12 +14,14 @@ The relational database behind vprepcaa: accounts, schools, classes, the global 
 | `migrations/0007_daily_sets.sql` | daily_sets: each student's daily questions, stored per day |
 | `migrations/0009_onboarding.sql` | Open sign-up: profile columns on users, user_subjects, class_invites (class lists by email) |
 | `migrations/0008_question_bank.sql` | The question bank (Notion design): study_areas, question_types, question_type_tags, question_area_tags, papers, question_stars, and new question columns |
+| `migrations/0010_bound_reference.sql` | A student's bound reference: bound_reference_items, bound_reference_settings |
 | `worker/src/db/schema.js` | Drizzle definitions of the same tables, for queries and drizzle-kit |
 | `seeds/dev.sql` | Small fictional test environment (local only) |
 | `tests/db/schema.test.mjs` | 53 checks: upgrade from 0000, constraints, access rules, cascades |
 | `tests/onboarding/onboarding.test.mjs` | 44 checks: open sign-up, profiles, no content without a class, class lists by email (existing and new accounts, archive, removal) |
 | `tests/bank/bank.test.mjs` | 58 checks: naming conventions, bank visibility, stars, editing permissions, new papers and questions, taxonomy merge, pick-mode practice |
 | `tests/auth/auth-writes.test.mjs` | 13 checks: Better Auth's own sign-in write paths on local D1 (encryption, id_token, open sign-up, allowlist roles and promotion, suspended users) |
+| `tests/reference/reference.test.mjs` | 40 checks: one-tap add and auto-filing by study design area, subject rules, solution lock and homework holds, editing, ordering, working snapshots (owner only), print settings, removal |
 | `scripts/dev-cookie.mjs` | Signed session cookie for a seeded user (local testing without Google) |
 
 ## Commands
@@ -236,6 +238,19 @@ New questions get these names automatically; the name stays editable and must be
 
 New questions start as drafts (`is_active = 0`) until published. Merging a type moves its tags onto the other type, keeps each question's primary tag and deletes the old type.
 
+### Bound reference (migration 0010)
+
+A student's questions for the exam room, laid out and printed from `/reference/`. Allowed in General Mathematics (both exams), Mathematical Methods and Specialist Mathematics (Exam 2 only); the rule lives in `worker/src/lib/reference.js` (`BOUND_REFERENCE_RULES`). Questions from an exam that doesn't allow one (a Methods Exam 1 question) can still be added for revision and are flagged.
+
+#### `bound_reference_items`
+One row per (student, question), unique. Added with one tap from the practice screen with nothing chosen: `title` and `study_area_id` stay NULL, which means "the question's name" and "the question's own study design area" (the first `question_area_tags` area in the bank's order), so it stays filed correctly if the bank's tagging changes. The student can set either later. `note` (up to 500 characters), `show_question|solution|working|note` (what prints with this question), `scale` (0.6 to 1.6) and `position` (order within the subject) are theirs to change. `working_key` points at a cropped PNG of their working space in R2 under `reference/<user id>/`, served only to its owner and deleted with the item. Cascades from the user, question and subject; the area is set to NULL if it's deleted.
+
+#### `bound_reference_settings`
+The print layout last used, one row per (student, subject): `layout` (`full`, `two`, `cards`, `summary`), `paper` (`A4`, `A5`), `flow`, `contents`, `tabs`, `size` (0.6 to 1.4, applies to every question) and the page-wide `show_*` switches.
+
+#### What prints
+A solution prints once the student has answered the question (a `student_progress` row) and while no homework holds it back (the same rule as `GET /questions/:id/solution`). Before that the page says when it will appear.
+
 ### Student progress
 
 #### `question_attempts`
@@ -332,7 +347,7 @@ Students with no class in a subject get no rows for it. If self-study without a 
 | an **assignment** | Its question list and submissions are deleted. The attempts stay, unlinked. |
 | a **school** | Blocked while it still has classes or private questions. |
 | a **subject, chapter or topic** | Blocked while anything below it exists. Retire it instead. |
-| a **question** | Blocked once it has been attempted or used in an assignment. Retire it instead. |
+| a **question** | Blocked once it has been attempted or used in an assignment. Retire it instead. Bound reference items holding it go with it. |
 | an **achievement** | Blocked once awarded. Retire it instead. |
 
 ## What the database enforces, and what the Worker must

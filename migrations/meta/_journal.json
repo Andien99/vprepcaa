@@ -71,6 +71,13 @@
       "when": 1795351081722,
       "tag": "0009_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796080000000,
+      "tag": "0010_bound_reference",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bound reference | vprepcaa</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@500;600&family=Schibsted+Grotesk:wght@500;650;700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/css/site.css">
+<link rel="stylesheet" href="/css/dashboard.css">
+<link rel="stylesheet" href="/css/reference.css">
+<style id="page-size">@page { size: A4; margin: 0; }</style>
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="/"><img src="/favicon.svg" alt="" width="26" height="19">vprepcaa</a>
+  <nav id="account-nav" aria-label="Account"></nav>
+</header>
+<main class="wide">
+  <p id="banner" class="banner toast" role="status" hidden></p>
+  <div class="rf" id="rf">
+    <aside class="card rf-list" aria-label="Questions in your bound reference">
+      <div class="rf-head">
+        <h1>Bound reference</h1>
+        <div class="rf-subjects" id="subjects" role="tablist" aria-label="Subject"></div>
+        <p class="muted small rf-rule" id="rule"></p>
+      </div>
+      <div class="rf-items" id="items"><div class="skel" style="min-height:120px"></div></div>
+    </aside>
+    <section class="card rf-preview" aria-label="Print preview">
+      <div class="rf-controls" id="controls"></div>
+      <div class="rf-pages" id="pages" aria-live="polite"></div>
+      <div class="rf-foot">
+        <span class="muted small" id="count"></span>
+        <span class="grow"></span>
+        <span class="muted small">To make a PDF, choose “Save as PDF” as the printer.</span>
+        <button type="button" class="btn" id="print">Print or save as PDF</button>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog id="edit" class="sheet-dialog rf-edit" aria-labelledby="edit-h">
+  <form method="dialog" id="edit-form">
+    <h2 id="edit-h">Edit in bound reference</h2>
+    <p class="muted small" style="margin-top:-4px">Filed automatically. Change anything you like.</p>
+    <label class="rf-field" for="edit-title">Title<input id="edit-title" maxlength="80" autocomplete="off"></label>
+    <label class="rf-field" for="edit-area">Section<select id="edit-area"></select></label>
+    <div class="rf-field">Include<div class="rf-chips" id="edit-show"></div></div>
+    <label class="rf-field" for="edit-note">Note to future you<textarea id="edit-note" maxlength="500" rows="3" placeholder="e.g. Product rule: u′v + uv′. Both factors change."></textarea></label>
+    <p class="rf-warn" id="edit-warn" hidden></p>
+    <div class="actions-row">
+      <button type="button" class="linkbtn rf-del" id="edit-remove">Remove from bound reference</button>
+      <span class="grow"></span>
+      <button type="button" class="btn btn-secondary" id="edit-cancel">Cancel</button>
+      <button type="submit" class="btn" id="edit-save">Save</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="/js/reference.js"></script>
+</body>
+</html>
