@@ -37,7 +37,7 @@ const fail = (/** @type {number} */ status, /** @type {string} */ code) => {
  */
 
 const QUESTION_COLS = `q.id, q.subject_id AS subjectId, q.school_id AS schoolId, q.source_ref AS ref, q.exam, q.marks, q.format, q.correct_option AS correctOption,
-  q.image_key AS imageKey, q.solution_key AS solutionKey, q.difficulty, q.state_pct_correct AS statePct, q.is_active AS isActive,
+  q.image_key AS imageKey, q.solution_key AS solutionKey, q.difficulty, q.state_pct_correct AS statePct, q.is_active AS isActive, q.option_pcts AS optionPcts,
   t.id AS topicId, t.title AS topic, t.chapter_id AS chapterId,
   (SELECT x.question_type_id FROM question_type_tags x WHERE x.question_id = q.id AND x.is_primary = 1) AS typeId`;
 const QUESTION_FROM = `FROM questions q LEFT JOIN question_topics qt ON qt.question_id = q.id AND qt.is_primary = 1 LEFT JOIN topics t ON t.id = qt.topic_id`;
@@ -287,6 +287,29 @@ async function homeworkSession(/** @type {D1Database} */ DB, /** @type {User} */
 // ---- Solutions ------------------------------------------------------------------------
 
 /**
+ * How the state answered a multiple-choice question: the examiners' report split
+ * ({ A: 12, B: 8, ... }) or, without one, just the share that chose the right answer.
+ * Only ever sent after the student has answered, since it gives the answer away.
+ * @param {{ format: string, correctOption: string | null, statePct: number | null, optionPcts?: string | null }} q
+ * @returns {{ pcts: Record<string, number>, full: boolean } | null}
+ */
+export function optionSplit(q) {
+  if (q.format !== 'multiple_choice') return null;
+  try {
+    const raw = q.optionPcts ? JSON.parse(q.optionPcts) : null;
+    if (raw && typeof raw === 'object') {
+      /** @type {Record<string, number>} */ const pcts = {};
+      for (const [k, v] of Object.entries(raw)) if (/^[A-E]$/.test(k) && typeof v === 'number' && v >= 0 && v <= 100) pcts[k] = Math.round(v);
+      if (Object.keys(pcts).length) return { pcts, full: true };
+    }
+  } catch {
+    /* bad JSON: fall through */
+  }
+  if (q.correctOption && q.statePct != null) return { pcts: { [q.correctOption]: Math.round(q.statePct) }, full: false };
+  return null;
+}
+
+/**
  * The solution bundle for a question, if the student may see it.
  * @param {{ DB: D1Database, CONTENT: R2Bucket }} env
  * @param {User} user
@@ -300,7 +323,7 @@ export async function getSolution(env, user, questionId, now = Date.now()) {
   if (!a.q.solutionKey) fail(404, 'no_solution');
   const obj = await env.CONTENT.get(a.q.solutionKey);
   const bundle = obj ? /** @type {any} */ (await obj.json()) : { sec: [], parts: [] };
-  return { questionId, ref: a.q.ref, correctOption: a.q.correctOption, sec: bundle.sec ?? [], parts: bundle.parts ?? [] };
+  return { questionId, ref: a.q.ref, correctOption: a.q.correctOption, optionSplit: optionSplit(a.q), sec: bundle.sec ?? [], parts: bundle.parts ?? [] };
 }
 
 // ---- Attempts ---------------------------------------------------------------------------
@@ -414,7 +437,7 @@ export async function recordAttempt(DB, user, body, now = Date.now()) {
     attemptId,
     saved: true,
     hidden,
-    ...(hidden ? {} : { marksAwarded: awarded, marksAvailable: q.marks, isCorrect: full, correctOption: mc ? q.correctOption : undefined }),
+    ...(hidden ? {} : { marksAwarded: awarded, marksAvailable: q.marks, isCorrect: full, correctOption: mc ? q.correctOption : undefined, optionSplit: mc ? optionSplit(q) : undefined }),
     nextDue: hidden ? null : localDate(due),
   };
 }

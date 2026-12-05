@@ -241,6 +241,7 @@ export const questions = sqliteTable(
     zeroPct: real('zero_pct'),
     howOften: text('how_often'), // 'every_year' | 'two_of_three' | 'repeated_within_year' | 'once' | 'not_classified'
     topDistractor: text('top_distractor'),
+    optionPcts: text('option_pcts'), // migration 0011: JSON {"A":12,...}, the state's answer split
     tagSource: text('tag_source'), // 'keyword' | 'ocr_verify' | 'solutions' | 'reviewed'
     updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
   },
