@@ -1,9 +1,14 @@
 // /student/: the student dashboard (Pixel Practice style), plus class management.
 // Students: next activity, today's questions, homework, chapters, streak, progress,
-// recent results, and joining another class. Teachers and admins: their classes and
-// the create-class form.
-import { getMe, getDashboard, signOut, finishJoin, joinClass, listSubjects, createClass, normaliseCode, welcomeUrl, getInvites, addInvites, removeInvite } from './api/client.js';
+// recent results, and joining another class. Teachers and admins: the teacher
+// dashboard for their classes (teacher.js), with classes and create-class in a dialog.
+// Previews (no sign-in there) can show the teacher dashboard with made-up students: ?demo=teacher
+import { getMe, getDashboard, signOut, finishJoin, joinClass, listSubjects, createClass, normaliseCode, welcomeUrl, getInvites, addInvites, removeInvite, getClassOverview } from './api/client.js';
 import { renderAccountNav } from './header.js';
+import { mountTeacherDashboard } from './teacher.js';
+import { demoAllowed, demoMe, demoOverview, demoRoster } from './demo-teacher.js';
+
+const DEMO = new URLSearchParams(location.search).get('demo') === 'teacher' && demoAllowed();
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const banner = /** @type {HTMLElement} */ ($('banner'));
@@ -113,7 +118,7 @@ function renderHero(d, me) {
   $('hero').innerHTML = `
     <div class="dhero ${n.urgency === 'high' ? 'urgent' : ''}">
       <div class="copy">
-        <span class="hi">${hello}, ${esc(first)} <span class="eyebrow">· ${n.urgency === 'high' ? 'Do this first' : 'Recommended next'}</span></span>
+        <span class="hi">${hello}, ${esc(first)} <span class="eyebrow">${n.urgency === 'high' ? 'Do this first' : 'Recommended next'}</span></span>
         <h1>${esc(n.title)}</h1>
         <p class="detail">${esc(n.detail)}</p>
         <div class="actions"><a class="btn" href="${esc(n.href)}">${esc(n.cta)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>${also ? `<span class="muted small">or</span><span class="also">${also}</span>` : ''}</div>
@@ -385,14 +390,14 @@ function renderClasses(classes) {
 }
 
 /** Students: a "My classes" button in the header opens classes and joining in a dialog. */
-function addClassesButton() {
+function addClassesButton(label = 'My classes') {
   const nav = document.getElementById('account-nav');
   if (!nav || nav.querySelector('.btn-classes')) return;
   const dlg = /** @type {HTMLDialogElement} */ ($('classes-dialog'));
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'btn btn-secondary btn-small btn-classes';
-  btn.textContent = 'My classes';
+  btn.textContent = label;
   btn.addEventListener('click', () => dlg.showModal());
   nav.prepend(btn);
   $('classes-close').hidden = false;
@@ -404,7 +409,7 @@ function addClassesButton() {
 let me = null;
 
 async function refresh() {
-  me = await getMe();
+  me = DEMO ? demoMe : await getMe();
   if (!me) {
     location.replace('/');
     return null;
@@ -438,18 +443,23 @@ async function refresh() {
       $('hero').innerHTML = '<div class="banner banner-error">Your dashboard could not load. Refresh to try again.</div>';
     }
   } else {
-    // Teachers: classes and the create form sit on the page itself.
-    const dlg = /** @type {HTMLDialogElement} */ ($('classes-dialog'));
-    if (dlg.isConnected && $('classes-wrap').parentElement === dlg) {
-      $('teacher-area').insertAdjacentHTML(
-        'beforeend',
-        `<section class="card"><div class="page-head"><h2 style="margin:0">📚 Question bank</h2><a class="btn btn-small" href="/bank/">Open the bank</a></div>
-         <p class="muted" style="margin:.5rem 0 0">Every exam question with its question type, study design area, paper and state results, colour-coded as in Notion. ${me.role === 'admin' ? 'Edit questions and solutions, add new exams, and manage question types and areas.' : "Browse the shared VCAA bank, and add and edit your school's own papers and questions."}</p></section>`,
-      );
-      $('teacher-area').append($('classes-wrap'));
-    }
-    $('who').hidden = false;
-    $('who').textContent = `Signed in as ${me.email} · ${me.role}`;
+    // Teachers: the class dashboard fills the page; classes and create-class open in a dialog.
+    addClassesButton('Manage classes');
+    const taught = me.classes.filter((/** @type {any} */ c) => c.myRole === 'teacher');
+    mountTeacherDashboard({
+      root: $('teacher-area'),
+      me,
+      classes: taught,
+      demo: DEMO,
+      load: async (id) => {
+        if (DEMO) return demoOverview(id);
+        const d = await getClassOverview(id);
+        if (!d) throw new Error('overview failed');
+        return d;
+      },
+      onRoster: (cls) => openRoster(cls),
+      onManage: () => /** @type {HTMLDialogElement} */ ($('classes-dialog')).showModal(),
+    });
   }
   return me;
 }
@@ -457,6 +467,10 @@ async function refresh() {
 async function main() {
   const signedIn = await refresh();
   if (!signedIn) return;
+  if (DEMO) {
+    setupRoster();
+    return;
+  }
   const params = new URLSearchParams(location.search);
 
   // Back from Google after joining with a code: confirm the class (also clears the code cookie).
@@ -555,7 +569,7 @@ async function openRoster(/** @type {any} */ cls) {
   $('roster-students').innerHTML = '<li class="empty">Loading…</li>';
   $('roster-waiting').innerHTML = '';
   if (!dlg.open) dlg.showModal();
-  const r = await getInvites(cls.id);
+  const r = DEMO ? demoRoster(cls.id) : await getInvites(cls.id);
   if (r) renderRoster(r);
   else $('roster-students').innerHTML = '<li class="empty">Could not load the class list</li>';
 }
@@ -564,12 +578,13 @@ function setupRoster() {
   const dlg = /** @type {HTMLDialogElement} */ ($('roster-dialog'));
   $('roster-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-  dlg.addEventListener('close', () => refresh());
+  dlg.addEventListener('close', () => { if (!DEMO) refresh(); });
   $('invite-form').addEventListener('submit', async (/** @type {Event} */ e) => {
     e.preventDefault();
     const msg = $('invite-message');
     const text = $('invite-emails').value.trim();
     if (!text) return void (msg.textContent = 'Paste at least one email.');
+    if (DEMO) return void (msg.textContent = 'This is a preview, so nothing is added.');
     $('invite-add').disabled = true;
     const { status, data } = await addInvites(rosterClass.id, text);
     $('invite-add').disabled = false;

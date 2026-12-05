@@ -134,7 +134,7 @@ export async function claimInvites(DB, /** @type {string} */ userId, /** @type {
 }
 
 /** The class, if this user teaches it (or is an admin). */
-async function taughtClass(/** @type {D1Database} */ DB, /** @type {User} */ user, /** @type {string} */ classId) {
+export async function taughtClass(/** @type {D1Database} */ DB, /** @type {User} */ user, /** @type {string} */ classId) {
   if (!isStaff(user)) fail(403, 'forbidden');
   /** @type {any} */
   const cls = await DB.prepare(
