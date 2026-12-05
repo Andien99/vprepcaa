@@ -113,10 +113,10 @@ function qImage(/** @type {string} */ ref, /** @type {string[]} */ lines, /** @t
 }
 
 const Q = [
-  { id: 'dq1', ref: 'DEMO Q1', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'C', topic: 'Displaying and describing distributions', difficulty: 'easy', statePct: 78, kind: 'retrieval',
+  { id: 'dq1', ref: 'DEMO Q1', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'C', split: { A: 6, B: 11, C: 78, D: 4, E: 1 }, topic: 'Displaying and describing distributions', difficulty: 'easy', statePct: 78, kind: 'retrieval',
     text: ['The heights of 9 seedlings (cm) are:', '4, 6, 7, 7, 8, 9, 10, 12, 18', 'The median height is'], opts: ['A 7', 'B 7.5', 'C 8', 'D 9', 'E 9.6'],
     sol: 'There are 9 values, so the median is the 5th: **8 cm**. Answer **C**.' },
-  { id: 'dq2', ref: 'DEMO Q2', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'B', topic: 'The normal distribution', difficulty: 'medium', statePct: 54, kind: 'fix',
+  { id: 'dq2', ref: 'DEMO Q2', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'B', split: { A: 9, B: 54, C: 18, D: 14, E: 5 }, topic: 'The normal distribution', difficulty: 'medium', statePct: 54, kind: 'fix',
     text: ['Test scores are normally distributed with mean 60 and', 'standard deviation 8. The percentage of scores above 76 is closest to'], opts: ['A 0.15%', 'B 2.5%', 'C 5%', 'D 16%', 'E 34%'],
     sol: '76 is 2 standard deviations above the mean. By the 68–95–99.7% rule, **2.5%** of scores are above it. Answer **B**.' },
   { id: 'dq3', ref: 'DEMO Q3', marks: 3, format: 'extended_response', options: null, topic: 'Least squares regression', difficulty: 'hard', statePct: 29, kind: 'stretch',
@@ -126,7 +126,7 @@ const Q = [
       { label: 'b', marks: 1, solution: '420 + 3.1 × 150 = **$885**', notes: '', avg: 0.8, zeroPct: 20 },
       { label: 'c', marks: 1, solution: 'It is **extrapolation**: $2000 is well outside the range of the data, so the linear relationship may not hold.', notes: 'Must name extrapolation or say it is outside the data range.', avg: 0.4, zeroPct: 60 },
     ] },
-  { id: 'dq4', ref: 'DEMO Q4', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'B', topic: 'Recurrence relations', difficulty: 'medium', statePct: 47, kind: 'strengthen',
+  { id: 'dq4', ref: 'DEMO Q4', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'B', split: { A: 22, B: 47, C: 13, D: 12, E: 6 }, topic: 'Recurrence relations', difficulty: 'medium', statePct: 47, kind: 'strengthen',
     text: ['A recurrence relation is  V0 = 2000,  Vn+1 = 1.05 Vn − 100.', 'The value of V2 is'], opts: ['A 1900', 'B 2000', 'C 2005', 'D 2010', 'E 2100'],
     sol: 'V1 = 1.05 × 2000 − 100 = 2000, then V2 = 1.05 × 2000 − 100 = **2000**. Answer **B**.' },
   { id: 'dq5', ref: 'DEMO Q5', marks: 2, format: 'extended_response', options: null, topic: 'Reducing balance loans', difficulty: 'medium', statePct: 41, kind: 'new',
@@ -164,6 +164,7 @@ export async function demoApi(/** @type {string} */ path, /** @type {RequestInit
     if (!q) return { status: 404, data: { error: 'not_found' } };
     return ok({
       correctOption: q.correct ?? null,
+      optionSplit: q.split ? { pcts: q.split, full: true } : null,
       sec: [{ t: 'Worked solution', md: q.sol ?? (q.parts ?? []).map((p) => `**${p.label}.** ${p.solution}`).join('\n\n') }],
       parts: q.parts ?? [],
     });
@@ -175,7 +176,7 @@ export async function demoApi(/** @type {string} */ path, /** @type {RequestInit
     if (b.assignmentId) return ok({ hidden: true });
     const m = q.format === 'multiple_choice' ? (b.selectedOption === q.correct ? 1 : 0) : (b.partMarks ?? []).reduce((/** @type {number} */ n, /** @type {number} */ x) => n + x, 0);
     const back = m >= q.marks ? 7 : 1;
-    return ok({ marksAwarded: m, marksAvailable: q.marks, isCorrect: m >= q.marks, correctOption: q.correct ?? null, nextDue: addDays(ymd(Date.now()), back) });
+    return ok({ marksAwarded: m, marksAvailable: q.marks, isCorrect: m >= q.marks, correctOption: q.correct ?? null, optionSplit: q.split ? { pcts: q.split, full: true } : undefined, nextDue: addDays(ymd(Date.now()), back) });
   }
   if (/\/api\/v1\/assignments\/[^/]+\/submit$/.test(url.pathname)) return ok({ status: 'submitted' });
   return { status: 404, data: { error: 'not_found' } };

@@ -63,25 +63,37 @@
 kbd { font: 600 .75rem var(--f-body); background: var(--soft); border-radius: 6px; padding: 1px 6px; color: var(--ink-2); border-bottom: 2px solid var(--grid-strong); }
 .small { font-size: .85rem; color: var(--ink-2); margin: 0; }
 
-/* A-E answer cards */
-.opts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.opts.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.opt { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 92px; padding: 12px 6px; border: 2px solid #dfe6f0; border-radius: 18px; background: #fff; font: inherit; cursor: pointer;
-  box-shadow: 0 4px 0 #dfe6f0; transition: border-color .15s, box-shadow .15s, background .15s, transform .08s; }
+/* A-E answer rows: once checked, a soft bar behind each shows how the state answered */
+.opts { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.opt { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 8px 18px 8px 10px; border: 2px solid #dfe6f0; border-radius: 16px; background: #fff; font: inherit; color: var(--ink); text-align: left; cursor: pointer;
+  box-shadow: 0 4px 0 #dfe6f0; transition: border-color .15s, box-shadow .15s, background .15s, transform .08s, opacity .2s; }
 .opt:hover:not([disabled]) { border-color: #c5d2e3; }
 .opt:active:not([disabled]) { transform: translateY(3px); box-shadow: 0 1px 0 #dfe6f0; }
-.opt .L { width: 46px; height: 46px; border-radius: 14px; border: 2px solid #dfe6f0; display: grid; place-items: center; font-weight: 700; font-size: 1.25rem; color: var(--ink-2); background: #fff; }
+.opt .L { flex: none; width: 40px; height: 40px; border-radius: 12px; border: 2px solid #dfe6f0; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; color: var(--ink-2); background: #fff; }
+.opt .tx { flex: 1; color: var(--ink-2); font-size: .9rem; }
+.opt .dist { position: absolute; inset: 0 auto 0 0; z-index: -1; width: var(--w, 0%); background: rgba(20, 40, 80, .07); border-radius: 0 10px 10px 0; animation: distIn .7s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes distIn { from { width: 0; } }
+.opt .pc { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-2); font-size: .95rem; }
+.opt .tag + .pc { margin-left: 12px; }
 .opt.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 7%, #fff); box-shadow: 0 4px 0 var(--c); }
 .opt.sel .L { background: var(--c); border-color: var(--c); color: #fff; }
 .opt.ok { border-color: var(--ok); background: var(--ok-s); box-shadow: 0 4px 0 var(--ok); }
 .opt.ok .L { background: var(--ok); border-color: var(--ok); color: #fff; }
+.opt.ok .dist { background: color-mix(in srgb, var(--ok) 22%, transparent); }
+.opt.ok .pc { color: var(--ok-d); }
 .opt.no { border-color: var(--no); background: var(--no-s); box-shadow: 0 4px 0 var(--no); }
 .opt.no .L { background: var(--no); border-color: var(--no); color: #fff; }
-.opt.dim { opacity: .6; }
+.opt.no .dist { background: color-mix(in srgb, var(--no) 18%, transparent); }
+.opt.no .pc { color: var(--no-d); }
+.opt.dim { opacity: .75; }
+.opt.dim .L { opacity: .7; }
 .opt[disabled] { cursor: default; }
-.opt .tag { font-size: .7rem; font-weight: 700; border-radius: 99px; padding: 1px 8px; background: #fff; white-space: nowrap; }
+.opt .tag { font-size: .72rem; font-weight: 700; border-radius: 99px; padding: 2px 9px; background: #fff; white-space: nowrap; }
+.opt .tx:empty + .tag { margin-left: auto; }
 .opt.ok .tag { color: var(--ok-d); } .opt.no .tag { color: var(--no-d); }
-@media (max-width: 520px) { .opt { min-height: 72px; border-radius: 14px; } .opt .L { width: 38px; height: 38px; font-size: 1.05rem; } .opts { gap: 7px; } }
+.split-note { margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) { .opt .dist { animation: none; } }
+@media (max-width: 520px) { .opt { min-height: 54px; border-radius: 14px; gap: 10px; } .opt .L { width: 34px; height: 34px; font-size: 1rem; } .opts { gap: 8px; } }
 
 /* Working board, scratch working */
 .board { border: 2px solid #e6ecf4; border-radius: 18px; overflow: hidden; }

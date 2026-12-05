@@ -8,6 +8,22 @@ import { emptyState } from './wattle.js';
 import { renderMarkdown, typeset } from './md.js';
 import { questionName, paperCode, parseQuestionName, COLOURS } from './naming.js';
 
+/** The examiners' report answer split, as "A 12, B 8, C 63". @param {string | null | undefined} json */
+function splitText(json) {
+  try {
+    const o = json ? JSON.parse(json) : null;
+    return o ? Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ') : '';
+  } catch {
+    return '';
+  }
+}
+/** "A 12, B 8, C 63" (or "A12 B8 C63", "A: 12%") -> { A: 12, B: 8, C: 63 }; empty -> null. @param {string} text */
+function parseSplit(text) {
+  /** @type {Record<string, number>} */ const o = {};
+  for (const m of String(text).toUpperCase().matchAll(/([A-E])\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%?/g)) o[m[1]] = Number(m[2]);
+  return Object.keys(o).length ? o : null;
+}
+
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const esc = (/** @type {unknown} */ s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const params = new URLSearchParams(location.search);
@@ -381,6 +397,7 @@ async function openDetail(/** @type {string} */ id) {
     ['Share scoring zero', r.zeroPct != null ? `${r.zeroPct}%` : '—'],
     ['How often', r.howOften ? tag(HOW[r.howOften], r.howOften === 'every_year' ? 'purple' : r.howOften === 'two_of_three' ? 'blue' : 'default') : '—'],
     ...(r.topDistractor ? [['Top distractor', esc(r.topDistractor)]] : []),
+    ...(r.optionPcts ? [['Answer split', esc(splitText(r.optionPcts))]] : []),
     ...(staff() ? [['Tag source', r.tagSource ? tag(TAGSRC[r.tagSource], r.tagSource === 'reviewed' ? 'green' : 'yellow') : '—'], ...(r.correctOption ? [['Answer', tag(r.correctOption, 'gray')]] : [])] : []),
     ...(!staff() && r.my ? [['My best', `<span class="mine ${r.my.status}">${r.my.best} / ${r.marks}</span> <span class="muted small">${r.my.attempts} attempt${r.my.attempts === 1 ? '' : 's'}</span>`]] : []),
   ];
@@ -477,6 +494,7 @@ async function openEditor(/** @type {any} */ r) {
           <div><label for="e-zero">Share scoring zero %</label><input id="e-zero" type="number" min="0" max="100" step="0.1" value="${r.zeroPct ?? ''}"></div>
           <div><label for="e-how">How often</label><select id="e-how"><option value="">—</option>${options(Object.entries(HOW), r.howOften)}</select></div>
           <div><label for="e-td">Top distractor</label><input id="e-td" value="${esc(r.topDistractor ?? '')}" placeholder="C (29%)"></div>
+          ${r.format === 'multiple_choice' || r.correctOption ? `<div><label for="e-op">Answer split % (A–E)</label><input id="e-op" value="${esc(splitText(r.optionPcts))}" placeholder="A 12, B 8, C 63, D 10, E 7"></div>` : ''}
           <div><label for="e-src">Tag source</label><select id="e-src"><option value="">—</option>${options(Object.entries(TAGSRC), r.tagSource)}</select></div>
         </div>
       </fieldset>
@@ -519,7 +537,7 @@ async function openEditor(/** @type {any} */ r) {
     const patch = {
       name: v('e-name'), paperId: v('e-paper') || null, number: v('e-number'), section: v('e-section'), format: v('e-format'), marks: Number(v('e-marks')),
       correctOption: v('e-answer') || null, difficulty: v('e-diff') || null, statePct: v('e-pct'), stateAvg: v('e-avg'), zeroPct: v('e-zero'), howOften: v('e-how') || null,
-      topDistractor: v('e-td'), tagSource: v('e-src') || null, typeIds, areaIds: [...areaIds], topicIds: [v('e-topic')], isActive: $('e-active').checked, inStudyDesign: $('e-isd').checked,
+      topDistractor: v('e-td'), ...(document.getElementById('e-op') ? { optionPcts: parseSplit(v('e-op')) } : {}), tagSource: v('e-src') || null, typeIds, areaIds: [...areaIds], topicIds: [v('e-topic')], isActive: $('e-active').checked, inStudyDesign: $('e-isd').checked,
     };
     const res = await api(`/api/v1/bank/questions/${encodeURIComponent(r.id)}`, { method: 'PATCH', body: JSON.stringify(patch) });
     if (res.status !== 200) {

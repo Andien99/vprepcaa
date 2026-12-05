@@ -207,6 +207,16 @@ function optClass(/** @type {string} */ o, /** @type {any} */ s) {
   return o === s.selected ? 'sel' : '';
 }
 
+/** The state's answer split for an MC question, only once it's been checked. */
+function splitFor(/** @type {any} */ s) {
+  const r = s.result;
+  if (!r || r.hidden) return null;
+  const sp = r.optionSplit ?? s.solution?.optionSplit;
+  if (!sp?.pcts) return null;
+  const correct = r.correctOption ?? s.solution?.correctOption;
+  return { ...sp, correct };
+}
+
 function solutionHTMLFor(/** @type {any} */ it, /** @type {any} */ s) {
   if (s.solError === 'hidden') return '<p class="muted">Solutions for this question open later (your teacher has homework with it).</p>';
   return solutionHTML(s.solution);
@@ -232,17 +242,22 @@ function renderAnswer() {
 
   if (mc) {
     const locked = (!!s.result && !s.result.hidden) || (isHw() && a.submitted);
+    const split = splitFor(s);
     const opts = it.options
       .map((/** @type {string} */ o) => {
         const c = optClass(o, s);
         const tag = c === 'ok' ? '<span class="tag">Answer</span>' : c === 'no' ? '<span class="tag">Your pick</span>' : '';
-        return `<button type="button" class="opt ${c}" data-o="${o}" aria-pressed="${s.selected === o}" ${locked ? 'disabled' : ''}><span class="L">${o}</span>${tag}</button>`;
+        const p = split?.pcts?.[o];
+        const dist = p != null ? `<span class="dist" style="--w:${Math.max(0, Math.min(100, Number(p)))}%"></span>` : '';
+        const pc = p != null ? `<span class="pc">${Math.round(Number(p))}%</span>` : '';
+        return `<button type="button" class="opt ${c}${split ? ' has-split' : ''}" data-o="${o}" aria-pressed="${s.selected === o}" ${locked ? 'disabled' : ''}${p != null ? ` aria-label="${o}${tag ? `, ${c === 'ok' ? 'answer' : 'your pick'}` : ''}, ${Math.round(Number(p))}% of students chose this"` : ''}>${dist}<span class="L">${o}</span><span class="tx">${c === 'sel' ? 'Selected' : ''}</span>${tag}${pc}</button>`;
       })
       .join('');
+    const splitNote = split ? `<p class="small split-note">${split.full ? 'Bars show how students across the state answered in the exam (examiners\' report).' : `${Math.round(Number(split.pcts[split.correct]))}% of students across the state chose the right answer (examiners\' report).`}</p>` : '';
     const missed = isHw() && a.submitted && !s.result ? '<p class="small" style="color:var(--no-d)">You didn\'t answer this one.</p>' : '';
     const saved = s.result?.hidden || (isHw() && !a.submitted && answeredBefore) ? `<p class="small">Saved. You'll see if it's right after you hand it in.</p>` : '';
     parts.push(`<div class="ph"><b>Choose one answer</b><span class="m">Press <kbd>A</kbd>–<kbd>${it.options[it.options.length - 1]}</kbd> then <kbd>Enter</kbd></span></div>
-      <div class="opts ${it.options.length === 4 ? 'n4' : ''}" role="group" aria-label="Options">${opts}</div>${missed}${saved}`);
+      <div class="opts" role="group" aria-label="Options">${opts}</div>${splitNote}${missed}${saved}`);
     if (showSolution) parts.push(`<div class="sol" id="solbox"><h3>Worked solution</h3>${solutionHTMLFor(it, s)}</div>`);
     parts.push(`<details class="extra" id="workbox"><summary><b>Scratch working</b> <span>optional, not marked</span></summary><div id="inkhost"></div></details>`);
   } else if (isHw() && !a.solutionsVisible) {

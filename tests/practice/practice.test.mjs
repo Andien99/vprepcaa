@@ -102,6 +102,11 @@ try {
   // Marking: multiple choice
   const wrong = await attempt(lena, { questionId: 'q_gen_06', mode: 'daily', selectedOption: 'B', durationSeconds: 40 });
   ok('MC wrong: 0 marks, answer revealed, due tomorrow', wrong.status === 200 && wrong.data.marksAwarded === 0 && wrong.data.correctOption === 'A' && !wrong.data.isCorrect);
+  const q6 = await db.prepare(`SELECT state_pct_correct AS p FROM questions WHERE id = 'q_gen_06'`).first();
+  ok('MC checked: answer split falls back to the state % for the answer', q6.p == null ? wrong.data.optionSplit === null : wrong.data.optionSplit?.full === false && wrong.data.optionSplit.pcts.A === q6.p);
+  await db.prepare(`UPDATE questions SET option_pcts = '{"A":61,"B":20,"C":9,"D":7,"E":3}' WHERE id = 'q_gen_06'`).run();
+  const split = await call('GET', '/api/v1/questions/q_gen_06/solution', lena);
+  ok('solution carries the full answer split once entered', split.data.optionSplit?.full === true && split.data.optionSplit.pcts.B === 20);
   let prog = await db.prepare(`SELECT * FROM student_progress WHERE user_id = 'usr_student1' AND question_id = 'q_gen_06'`).first();
   ok('progress: on the fix list, step 0, 1-day interval', prog.on_fix_list === 1 && prog.srs_step === 0 && prog.srs_interval_days === 1 && prog.attempts_count === 1);
   const right = await attempt(lena, { questionId: 'q_gen_06', mode: 'fix', selectedOption: 'a' });
