@@ -113,7 +113,7 @@ export async function bankQuestions(DB, user, code) {
     DB.prepare(
       `SELECT q.id, q.source_ref AS name, q.paper_id AS paperId, q.year, q.exam, q.is_nht AS nht, q.section, q.question_number AS number, q.format, q.marks,
               q.difficulty, q.state_pct_correct AS statePct, q.state_avg AS stateAvg, q.zero_pct AS zeroPct, q.how_often AS howOften,
-              q.top_distractor AS topDistractor, q.tag_source AS tagSource, q.is_active AS active, q.in_study_design AS inStudyDesign,
+              q.top_distractor AS topDistractor, q.option_pcts AS optionPcts, q.tag_source AS tagSource, q.is_active AS active, q.in_study_design AS inStudyDesign,
               q.school_id AS schoolId, q.image_key IS NOT NULL AS hasImage, q.solution_key IS NOT NULL AS hasSolution, q.updated_at AS updatedAt,
               t.id AS topicId, t.title AS topic, t.chapter_id AS chapterId
               ${staff ? ', q.correct_option AS correctOption' : ''}
@@ -245,6 +245,19 @@ export async function updateQuestion(DB, user, id, b) {
     put('tag_source', b.tagSource || null);
   }
   if (b.topDistractor !== undefined) put('top_distractor', b.topDistractor ? String(b.topDistractor).slice(0, 80) : null);
+  if (b.optionPcts !== undefined) {
+    // { A: 12, B: 8, ... } from the examiners' report, or null to clear it.
+    if (b.optionPcts === null || (typeof b.optionPcts === 'object' && !Object.keys(b.optionPcts).length)) put('option_pcts', null);
+    else {
+      if (typeof b.optionPcts !== 'object' || Array.isArray(b.optionPcts)) fail(400, 'bad_option_pcts');
+      /** @type {Record<string, number>} */ const o = {};
+      for (const [k, v] of Object.entries(b.optionPcts)) {
+        if (!/^[A-E]$/.test(k) || typeof v !== 'number' || !(v >= 0 && v <= 100)) fail(400, 'bad_option_pcts');
+        o[k] = Math.round(v * 10) / 10;
+      }
+      put('option_pcts', JSON.stringify(o));
+    }
+  }
   if (b.isActive !== undefined) put('is_active', b.isActive ? 1 : 0);
   if (b.inStudyDesign !== undefined) put('in_study_design', b.inStudyDesign ? 1 : 0);
 

@@ -1,0 +1,85 @@
+/* Wattle, the study buddy, around the site (web/js/wattle.js).
+   Small, contextual and dismissible: a figure in the dashboard hero, friendly empty
+   states, one corner nudge at a time, and a reaction when a set is finished.
+   Needs site.css. */
+
+.wattle-img { display: block; height: auto; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+
+/* ---------- Dashboard hero: Wattle beside the streak, with one line to say ---------- */
+.dhero.has-wattle { grid-template-columns: minmax(0, 1fr) auto auto; }
+.wh { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; align-self: stretch; width: 210px; margin: -8px 0 -18px; }
+.wh .wattle-btn { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 16px; flex: none; }
+.wh .wattle-img { width: 92px; filter: drop-shadow(0 10px 14px rgba(0, 40, 120, .28)); transform-origin: 50% 100%; }
+.wh .wattle-btn:hover .wattle-img { animation: wattle-bob .6s var(--ease-out); }
+.wh .say { position: relative; width: 100%; background: #fff; color: var(--ink); border-radius: 16px; padding: 8px 28px 8px 12px; font-size: .82rem; line-height: 1.35; box-shadow: 0 10px 24px -14px rgba(0, 30, 110, .7); animation: wattle-pop .45s var(--ease-out) both; margin-bottom: 6px; }
+.wh .say::after { content: ""; position: absolute; left: 50%; bottom: -9px; width: 16px; height: 10px; margin-left: -8px; background: #fff; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.wh .say b { font-weight: 650; }
+.wh { transition: opacity .3s, transform .4s var(--ease-out); }
+.wh.away { opacity: 0; transform: translateY(30px); pointer-events: none; }
+.wh .say .x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-3); font: 600 15px/1 var(--f-body); cursor: pointer; display: grid; place-items: center; }
+.wh .say .x:hover { background: var(--soft); color: var(--ink); }
+.wh.quiet .wattle-img { opacity: .9; filter: grayscale(.25) drop-shadow(0 10px 14px rgba(0, 40, 120, .2)); }
+@media (min-width: 1100px) and (min-height: 640px) and (max-height: 860px) { body.app .wh .wattle-img { width: 72px; } body.app .wh .say { font-size: .78rem; padding-block: 6px; } }
+/* Narrower screens: Wattle and the line sit in a row under the hero's text */
+@media (max-width: 900px) {
+  .dhero.has-wattle { grid-template-columns: minmax(0, 1fr) auto; }
+  .wh { order: 2; grid-column: 1 / -1; width: auto; flex-direction: row-reverse; align-items: flex-end; justify-content: flex-end; gap: 10px; margin: -4px 0 -18px; }
+  .wh .wattle-img { width: 70px; }
+  .wh .say { width: auto; flex: 0 1 340px; margin-bottom: 22px; }
+  .wh .say::after { left: -8px; bottom: 12px; width: 10px; height: 14px; margin: 0; clip-path: polygon(100% 0, 0 60%, 100% 100%); }
+}
+@media (max-width: 520px) { .dhero.has-wattle { grid-template-columns: minmax(0, 1fr); } .wh .wattle-img { width: 62px; } }
+
+/* ---------- Empty states ---------- */
+.empty.wattle-empty { display: flex; align-items: center; gap: 14px; text-align: left; padding: 12px 16px; }
+.wattle-empty .wattle-img { width: 64px; flex: none; }
+.wattle-empty p { margin: 0; }
+.wattle-empty b { color: var(--ink); font-weight: 600; display: block; }
+.wattle-empty.center { flex-direction: column; text-align: center; padding: 22px 16px; }
+.wattle-empty.center .wattle-img { width: 96px; }
+
+/* ---------- Corner nudge: one at a time, never covers the answer buttons for long ---------- */
+.wattle-nudge { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: 0; z-index: 40; display: flex; align-items: flex-end; gap: 4px; max-width: min(420px, calc(100vw - 24px)); pointer-events: none; animation: wattle-in .5s var(--ease-out) both; }
+.wattle-nudge.out { animation: wattle-out .3s ease-in both; }
+.wattle-nudge > * { pointer-events: auto; }
+.wn-bubble { position: relative; margin-bottom: 26px; background: #fff; border: 1px solid var(--rule); border-radius: 18px; padding: 12px 34px 10px 14px; box-shadow: var(--shadow-lift); font-size: .92rem; line-height: 1.4; color: var(--ink); }
+.wn-bubble::after { content: ""; position: absolute; right: -11px; bottom: 20px; width: 14px; height: 16px; background: #fff; border-right: 1px solid var(--rule); clip-path: polygon(0 0, 100% 60%, 0 100%); }
+.wn-bubble p { margin: 0; }
+.wn-bubble .wn-title { display: block; font-weight: 650; margin-bottom: 2px; }
+.wn-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.wn-actions .btn { min-height: 32px; padding: .3rem .8rem; font-size: .85rem; border-radius: 10px; }
+.wn-x { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-3); font: 600 17px/1 var(--f-body); cursor: pointer; display: grid; place-items: center; }
+.wn-x:hover { background: var(--soft); color: var(--ink); }
+.wn-quiet { display: block; margin-top: 8px; border: 0; background: none; padding: 0; font: inherit; font-size: .76rem; color: var(--ink-3); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.wn-quiet:hover { color: var(--ink-2); }
+.wattle-nudge .wattle-img { width: 104px; flex: none; margin-bottom: -4px; filter: drop-shadow(0 8px 14px rgba(10, 60, 150, .25)); }
+@media (max-width: 600px) { .wattle-nudge .wattle-img { width: 76px; } .wn-bubble { font-size: .88rem; margin-bottom: 18px; } }
+
+/* ---------- Set finished: Wattle reacts to the score ---------- */
+.wattle-react { display: flex; align-items: center; gap: 16px; }
+.wattle-react .stage { width: 150px; flex: none; aspect-ratio: 1; position: relative; }
+.wattle-react .stage video, .wattle-react .stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+html:not(.wattle-alpha) .wattle-react .stage video { mix-blend-mode: multiply; } /* Safari plays the white-backed MP4 */
+.wattle-react .big { margin: 2px 0 6px; }
+.wattle-react .line { margin: 0; font-size: 1.02rem; color: var(--ink); max-width: 34ch; }
+.wattle-react .line b { font-weight: 650; }
+@media (max-width: 520px) { .wattle-react .stage { width: 96px; } }
+
+/* ---------- Preview-only panel for trying each moment ---------- */
+.wattle-demo { position: fixed; left: 12px; bottom: 12px; z-index: 45; width: 250px; background: #0f1d33; color: #fff; border-radius: 14px; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .55); font-size: .82rem; }
+.wattle-demo summary { cursor: pointer; padding: 9px 12px; font-weight: 650; list-style: none; display: flex; justify-content: space-between; gap: 8px; }
+.wattle-demo summary::after { content: "▾"; opacity: .7; }
+.wattle-demo:not([open]) summary::after { content: "▸"; }
+.wattle-demo .wd-body { padding: 0 12px 12px; display: grid; gap: 6px; }
+.wattle-demo p { margin: 0 0 4px; color: rgba(255,255,255,.7); line-height: 1.35; }
+.wattle-demo h4 { margin: 6px 0 0; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: rgba(255,255,255,.55); font-weight: 600; }
+.wattle-demo a, .wattle-demo button { display: block; width: 100%; text-align: left; border: 0; border-radius: 8px; padding: 6px 9px; background: rgba(255,255,255,.1); color: #fff; font: inherit; cursor: pointer; text-decoration: none; }
+.wattle-demo a:hover, .wattle-demo button:hover { background: rgba(255,255,255,.2); }
+.wattle-demo a[aria-current="page"] { background: var(--accent); }
+@media (max-width: 700px) { .wattle-demo { width: auto; right: 12px; bottom: auto; top: 70px; } .wattle-demo:not([open]) { right: auto; } }
+
+@keyframes wattle-in { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+@keyframes wattle-out { to { opacity: 0; transform: translateY(40px); } }
+@keyframes wattle-pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes wattle-bob { 40% { transform: translateY(-8px) scale(1.03, .98); } 70% { transform: translateY(0) scale(1.02, .97); } }
+@media (prefers-reduced-motion: reduce) { .wattle-nudge, .wattle-nudge.out, .wh .say { animation: none; } .wh .wattle-btn:hover .wattle-img { animation: none; } }
