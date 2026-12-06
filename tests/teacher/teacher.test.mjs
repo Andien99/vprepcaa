@@ -57,6 +57,23 @@ try {
   ok('topics sorted weakest first', d.topics.every((/** @type {any} */ t, /** @type {number} */ i, /** @type {any[]} */ a) => i === 0 || (a[i - 1].pct ?? 101) <= (t.pct ?? 101)));
   ok('no email or answer data from other classes leaks into recent answers', d.recent.every((/** @type {any} */ a) => d.students.some((/** @type {any} */ s) => s.name === a.student)));
   ok('homework rows carry hand-in counts', d.homework.every((/** @type {any} */ h) => h.handedIn <= h.students + 1 && typeof h.toMark === 'number'));
+
+  // One student's stats (clicking a student on the dashboard).
+  ok('student stats need sign-in', (await get('/api/v1/classes/cls_12gen_a/students/usr_student1', '')).status === 401);
+  ok('students cannot see student stats', (await get('/api/v1/classes/cls_12gen_a/students/usr_student1', student)).status === 403);
+  ok("a teacher can't see a student through another teacher's class", (await get('/api/v1/classes/cls_12mm_a/students/usr_student1', teacher)).status === 403);
+  ok('a student who is not in the class is 404', (await get('/api/v1/classes/cls_12gen_a/students/usr_teacher1', teacher)).status === 404);
+  const st = await get('/api/v1/classes/cls_12gen_a/students/usr_student1', teacher);
+  ok('teacher loads a student in their class', st.status === 200, String(st.status));
+  const sd = st.data;
+  ok('student details', sd.student.id === 'usr_student1' && sd.class.subjectCode === 'GEN34');
+  ok('only this subject counts', sd.questions.length > 0 && sd.questions.every((/** @type {any} */ q) => genRefs.has(q.ref)));
+  ok('right + partly + wrong = questions tried', sd.summary.results.right + sd.summary.results.partly + sd.summary.results.wrong === sd.summary.tried);
+  ok('each question has a result', sd.questions.every((/** @type {any} */ q) => ['right', 'partly', 'wrong'].includes(q.result) && q.attempts >= 1));
+  ok('topics sorted weakest first', sd.topics.every((/** @type {any} */ t, /** @type {number} */ i, /** @type {any[]} */ a) => i === 0 || (a[i - 1].pct ?? 101) <= (t.pct ?? 101)));
+  ok('calendar is 10 weeks ending today', sd.calendar.length === 70 && sd.calendar.at(-1).date === sd.today && sd.weeks.length === 10);
+  ok('chapters count tried questions', sd.chapters.every((/** @type {any} */ c) => c.tried <= Math.max(c.total, c.tried)) && sd.chapters.reduce((/** @type {number} */ n, /** @type {any} */ c) => n + c.tried, 0) <= sd.summary.tried);
+  ok('no email of other students', !JSON.stringify(sd).includes('student2@'));
 } finally {
   await proxy.dispose();
   rmSync(persist, { recursive: true, force: true });

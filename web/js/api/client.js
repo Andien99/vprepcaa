@@ -118,6 +118,14 @@ export async function getClassOverview(/** @type {string} */ classId) {
   return res.json();
 }
 
+/** One student's stats in a class the teacher teaches (teacher dashboard). */
+export async function getStudentStats(/** @type {string} */ classId, /** @type {string} */ studentId) {
+  const res = await fetch(`/api/v1/classes/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`, { credentials: 'same-origin' });
+  if (res.status === 401 || res.status === 403 || res.status === 404) return null;
+  if (!res.ok) throw new Error(`student stats failed: ${res.status}`);
+  return res.json();
+}
+
 /** Saves the profile from /welcome. */
 export async function saveProfile(/** @type {{ firstName: string, lastName: string, schoolName: string, yearLevel: number | null, subjects: string[] }} */ input) {
   return postJson('/api/v1/me/profile', input, 'PUT');
