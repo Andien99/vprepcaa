@@ -1,0 +1,146 @@
+// Subjects shared by the student pages: each subject's colour (the site's system colours:
+// General blue, Methods petrol, Chemistry amber; the onboarding's colours for the rest),
+// its Units 3&4 study design (areas of study and their dot points, as in the Wattle
+// onboarding at /welcome/buddy/), and what the student has said their class has covered.
+
+/** Which study design a subject code is: 0 General, 1 Methods, 2 Specialist, 3 Foundation, 4 Chemistry, 5 Physics, -1 unknown. */
+export function subjectKind(/** @type {string} */ code) {
+  const c = String(code ?? '').toUpperCase();
+  return c.startsWith('GEN') ? 0 : c.startsWith('MM') || c.startsWith('METH') ? 1 : c.startsWith('SPEC') || c.startsWith('SM') ? 2
+    : c.startsWith('FOUND') || c.startsWith('FM') ? 3 : c.startsWith('CHEM') ? 4 : c.startsWith('PHYS') ? 5 : -1;
+}
+
+/** Colour, pale tint and short name for each kind of subject. */
+const KINDS = [
+  { colour: '#2b5cc8', soft: '#e6eefc', short: 'General' },
+  { colour: '#0f766e', soft: '#e1f0ee', short: 'Methods' },
+  { colour: '#7a6cf0', soft: '#eeecfd', short: 'Specialist' },
+  { colour: '#22a699', soft: '#e1f4f2', short: 'Foundation' },
+  { colour: '#d9a12a', soft: '#fbf0dc', short: 'Chemistry' },
+  { colour: '#f07b3f', soft: '#fdebe1', short: 'Physics' },
+];
+const OTHER = { colour: '#1570ff', soft: '#e3eeff', short: '' };
+
+/** @returns {{ colour: string, soft: string, short: string }} */
+export function subjectStyle(/** @type {string} */ code, /** @type {string} */ name = '') {
+  const k = KINDS[subjectKind(code)] ?? { ...OTHER, short: name.replace(/ Units 3&4$/, '') };
+  return k;
+}
+
+/** Units 3&4 study designs (VCAA: Maths 2023-2027, Chemistry and Physics 2024-2027). Same lists as the onboarding. */
+export const STUDY_DESIGNS = [
+  [ // General Mathematics
+    {u:'Unit 3', t:'Data analysis', c:['Data distributions','Associations between two variables','Linear regression & residuals','Time series & smoothing']},
+    {u:'Unit 3', t:'Recursion & finance', c:['Recurrence relations','Depreciation','Compound interest','Reducing balance loans','Annuities & perpetuities','Investments with additions']},
+    {u:'Unit 4', t:'Matrices', c:['Matrix arithmetic','Binary & permutation matrices','Communication & dominance','Inverses & simultaneous equations','Transition matrices']},
+    {u:'Unit 4', t:'Networks', c:['Graphs & networks basics','Euler & Hamiltonian paths','Shortest paths & spanning trees','Network flow','Matching & allocation','Critical path analysis']},
+  ],
+  [ // Mathematical Methods
+    {u:'AOS 1', t:'Functions & graphs', c:['Transformations','Polynomial functions','Exponential & log functions','Circular functions','Inverse & composite functions']},
+    {u:'AOS 2', t:'Algebra', c:['Solving equations','Simultaneous & literal equations','Composite & inverse algebra','Functional equations']},
+    {u:'AOS 3', t:'Calculus', c:['Rules of differentiation','Tangents & stationary points','Optimisation & rates of change','Antidifferentiation','Definite integrals & area','Average value']},
+    {u:'AOS 4', t:'Probability & stats', c:['Discrete random variables','Binomial distribution','Continuous random variables','Normal distribution','Sample proportions & confidence intervals']},
+  ],
+  [ // Specialist Mathematics
+    {u:'AOS 1', t:'Logic & proof', c:['Direct proof & contrapositive','Proof by contradiction','Mathematical induction','Quantifiers & counterexamples']},
+    {u:'AOS 2', t:'Functions & graphs', c:['Rational functions','Reciprocal circular functions','Inverse circular functions']},
+    {u:'AOS 3', t:'Complex numbers', c:['Polar form','De Moivre’s theorem','Roots of complex numbers','Regions in the complex plane','Factorising polynomials']},
+    {u:'AOS 4', t:'Calculus', c:['Implicit differentiation','Integration techniques','Volumes & arc length','Differential equations','Kinematics']},
+    {u:'AOS 5', t:'Vectors', c:['Vectors in 3D','Lines & planes','Vector calculus & motion']},
+    {u:'AOS 6', t:'Probability & stats', c:['Linear combinations of random variables','Sample means','Confidence intervals','Hypothesis testing']},
+  ],
+  [ // Foundation Mathematics
+    {u:'AOS 1', t:'Algebra & number', c:['Formulas & substitution','Linear relations','Rates & ratios']},
+    {u:'AOS 2', t:'Data & statistics', c:['Collecting & displaying data','Summary statistics','Interpreting data in context']},
+    {u:'AOS 3', t:'Money maths', c:['Budgets & wages','Interest & loans','Comparing purchases']},
+    {u:'AOS 4', t:'Space & measurement', c:['Units & conversions','Area, volume & capacity','Scale drawings & maps']},
+  ],
+  [ // Chemistry
+    {u:'Unit 3 · AOS 1', t:'Energy options', c:['Carbon-based fuels','Measuring energy changes','Galvanic & fuel cells']},
+    {u:'Unit 3 · AOS 2', t:'Rate & yield', c:['Rates of reaction','Extent of reaction (equilibrium)','Electrolysis']},
+    {u:'Unit 4 · AOS 1', t:'Organic synthesis', c:['Structure, naming & properties','Reactions of organic compounds','Synthetic pathways']},
+    {u:'Unit 4 · AOS 2', t:'Organic analysis', c:['Laboratory analysis','Instrumental analysis','Medicinal chemistry']},
+    {u:'Unit 4 · AOS 3', t:'Investigation poster', c:['Investigation design','Scientific evidence','Science communication']},
+  ],
+  [ // Physics
+    {u:'Unit 3 · AOS 1', t:'Motion in 2D', c:['Newton’s laws','Projectile motion','Circular motion','Force, energy & mass']},
+    {u:'Unit 3 · AOS 2', t:'Fields', c:['Fields & interactions','Effects of fields','Applying field concepts']},
+    {u:'Unit 3 · AOS 3', t:'Electricity generation', c:['Generating electricity','Transmitting electricity']},
+    {u:'Unit 4 · AOS 1', t:'Light & matter', c:['Light as a wave','Light as a particle','Special relativity','Energy & mass']},
+    {u:'Unit 4 · AOS 2', t:'Investigation', c:['Investigation design','Scientific evidence','Science communication']},
+  ],
+];
+
+/** @returns {{ u: string, t: string, c: string[] }[] | null} */
+export const studyDesign = (/** @type {string} */ code) => STUDY_DESIGNS[subjectKind(code)] ?? null;
+
+// ---- What the class has covered (kept on this device) ------------------------------------
+// { [subject code]: boolean[][] }, one array per area of study, one flag per dot point.
+// The onboarding writes the same key; older onboardings kept it, by subject position, in
+// vprepcaa.buddy.coverage, which coveredFrom() can bring across.
+const KEY = 'vprepcaa.covered';
+
+/** @returns {Record<string, boolean[][]>} */
+function readAll() {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+export function hasCovered() {
+  try {
+    return localStorage.getItem(KEY) != null;
+  } catch {
+    return true; // no storage: nothing to bring across
+  }
+}
+
+/** The ticks for one subject, shaped to its study design (missing ticks are false). */
+export function getCovered(/** @type {string} */ code) {
+  const sd = studyDesign(code);
+  if (!sd) return [];
+  const saved = readAll()[code] ?? [];
+  return sd.map((a, ai) => a.c.map((_, ci) => !!saved[ai]?.[ci]));
+}
+export function setCovered(/** @type {string} */ code, /** @type {boolean[][]} */ ticks) {
+  const all = readAll();
+  all[code] = ticks;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    /* private mode: nothing kept */
+  }
+}
+/** Covered dot points out of all of them, for one subject. */
+export function coveredCount(/** @type {string} */ code) {
+  const flat = getCovered(code).flat();
+  return { done: flat.filter(Boolean).length, total: flat.length };
+}
+
+export function hasOldOnboarding() {
+  try {
+    return localStorage.getItem('vprepcaa.buddy') != null;
+  } catch {
+    return false;
+  }
+}
+
+/** Brings the old onboarding's ticks (by subject position in /api/v1/subjects) across, once. */
+export function coveredFrom(/** @type {{ code: string }[]} */ subjects) {
+  if (hasCovered()) return;
+  let old;
+  try {
+    old = JSON.parse(localStorage.getItem('vprepcaa.buddy') ?? 'null')?.coverage;
+  } catch {
+    return;
+  }
+  if (!old) return;
+  /** @type {Record<string, boolean[][]>} */ const all = {};
+  for (const [i, ticks] of Object.entries(old)) if (subjects[+i] && Array.isArray(ticks)) all[subjects[+i].code] = ticks;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    /* ignore */
+  }
+}
