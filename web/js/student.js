@@ -632,20 +632,21 @@ function renderStreak(d) {
   const byDate = new Map(st.calendar.map((/** @type {any} */ c) => [c.date, c]));
   const dow = (new Date(utc(d.today)).getUTCDay() + 6) % 7; // 0 = Monday
   const monday = addDay(d.today, -dow);
-  const tip = (/** @type {string} */ date, /** @type {any} */ c) => `${fmtDay(date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${!c ? 'No practice' : c.total ? `${c.done} of ${c.total} daily questions` : c.level === 'none' ? 'No practice' : 'Practised'}`;
+  const tip = (/** @type {string} */ date, /** @type {any} */ c) => `${fmtDay(date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${c?.rest && c.level === 'none' ? 'Rest day' : !c ? 'No practice' : c.total ? `${c.done} of ${c.total} daily questions` : c.level === 'none' ? 'No practice' : 'Practised'}`;
   const week = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
     .map((l, i) => {
       const date = addDay(monday, i);
       const c = byDate.get(date);
       const future = i > dow;
-      const lv = future ? 'future' : c?.level ?? 'none';
-      return `<span class="wd ${lv} ${date === d.today ? 'today' : ''}" title="${esc(future ? fmtDay(date, { weekday: 'long' }) : tip(date, c))}"><i>${lv === 'full' ? TICK : lv === 'most' || lv === 'some' ? '<b></b>' : ''}</i><small>${l}</small></span>`;
+      // Rest days from the daily set-up (PR 20) show as off, not missed.
+      const lv = c?.rest && (future || c.level === 'none') ? 'rest' : future ? 'future' : c?.level ?? 'none';
+      return `<span class="wd ${lv} ${date === d.today ? 'today' : ''}" title="${esc(future ? fmtDay(date, { weekday: 'long' }) : tip(date, c))}"><i>${lv === 'full' ? TICK : lv === 'most' || lv === 'some' ? '<b></b>' : lv === 'rest' ? '<em>off</em>' : ''}</i><small>${l}</small></span>`;
     })
     .join('');
   const past = Array.from({ length: 28 }, (_, k) => addDay(monday, k - 28))
     .map((date) => {
       const c = byDate.get(date);
-      return `<i class="${c?.level ?? 'none'}" title="${esc(tip(date, c))}"></i>`;
+      return `<i class="${c?.rest && c.level === 'none' ? 'rest' : c?.level ?? 'none'}" title="${esc(tip(date, c))}"></i>`;
     })
     .join('');
   const note = st.today ? 'Today counts. Nice.' : st.current ? 'One daily question today keeps it going.' : 'Answer a daily question to start a streak.';

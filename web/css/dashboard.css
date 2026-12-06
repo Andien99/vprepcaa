@@ -182,6 +182,9 @@
 .week .wd.full i { background: var(--sc); }
 .week .wd.most i, .week .wd.some i { background: var(--ss); }
 .week .wd.future i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--grid-strong); }
+.week .wd.rest i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--grid-strong); border: 0; }
+.week .wd.rest i em { font-style: normal; font-size: .62rem; font-weight: 700; color: var(--ink-3); }
+.past .dots i.rest { background: transparent; box-shadow: inset 0 0 0 1px var(--grid-strong); }
 .week .wd.today i { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--sc); }
 .week .wd small { font-size: .72rem; font-weight: 700; color: var(--ink-3); }
 .week .wd.today small { color: var(--sc); }
