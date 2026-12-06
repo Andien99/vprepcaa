@@ -18,26 +18,30 @@
   <a class="brand" href="/"><img src="/logo.png" alt="" width="34" height="34">vprepcaa</a>
   <nav id="account-nav" aria-label="Account"></nav>
 </header>
-<main class="wide">
+<main class="wide rf-main">
   <p id="banner" class="banner toast" role="status" hidden></p>
   <div class="rf" id="rf">
-    <aside class="card rf-list" aria-label="Questions in your bound reference">
-      <div class="rf-head">
-        <h1>Bound reference</h1>
-        <div class="rf-subjects" id="subjects" role="tablist" aria-label="Subject"></div>
-        <p class="muted small rf-rule" id="rule"></p>
-      </div>
-      <div class="rf-items" id="items"><div class="skel" style="min-height:120px"></div></div>
+    <aside class="rf-side" aria-label="Bound reference settings and questions">
+      <section class="card rf-set" aria-labelledby="rf-h">
+        <div class="rf-head">
+          <h1 id="rf-h">Bound reference</h1>
+          <div class="rf-subjects" id="subjects" role="tablist" aria-label="Subject"></div>
+          <p class="muted small rf-rule" id="rule"></p>
+        </div>
+        <div class="rf-controls" id="controls"></div>
+        <div class="rf-print">
+          <button type="button" class="btn" id="print">Print or save as PDF</button>
+          <span class="muted small">To make a PDF, choose “Save as PDF” as the printer.</span>
+        </div>
+      </section>
+      <section class="card rf-list" aria-labelledby="rf-qh">
+        <h2 class="rf-lh" id="rf-qh">Questions</h2>
+        <div class="rf-items" id="items"><div class="skel" style="min-height:120px"></div></div>
+      </section>
     </aside>
     <section class="card rf-preview" aria-label="Print preview">
-      <div class="rf-controls" id="controls"></div>
       <div class="rf-pages" id="pages" aria-live="polite"></div>
-      <div class="rf-foot">
-        <span class="muted small" id="count"></span>
-        <span class="grow"></span>
-        <span class="muted small">To make a PDF, choose “Save as PDF” as the printer.</span>
-        <button type="button" class="btn" id="print">Print or save as PDF</button>
-      </div>
+      <div class="rf-foot"><span class="muted small" id="count"></span></div>
     </section>
   </div>
 </main>

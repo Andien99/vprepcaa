@@ -223,18 +223,19 @@ $('edit-form').addEventListener('submit', async (/** @type {SubmitEvent} */ e) =
   renderAll();
 });
 
-// ---- Right: controls ---------------------------------------------------------------------------
+// ---- Left: print settings ----------------------------------------------------------------------
 
 function renderControls() {
   const s = D.settings;
   const chip = (/** @type {string} */ k, /** @type {string} */ l, /** @type {boolean} */ pressed, /** @type {string} */ attr = '') => `<button type="button" class="rf-chip" ${attr} aria-pressed="${pressed}"><i>✓</i>${l}</button>`;
   $('controls').innerHTML = `
-    <span class="lab">Layout</span><div class="rf-seg">${LAYOUTS.map(([k, l]) => `<button type="button" data-layout="${k}" aria-pressed="${s.layout === k}">${l}</button>`).join('')}</div>
-    <span class="lab">Paper</span><div class="rf-seg">${['A4', 'A5'].map((k) => `<button type="button" data-paper="${k}" aria-pressed="${s.paper === k}">${k}</button>`).join('')}</div>
-    <div class="rf-chips">${SHOW.map(([k, l]) => chip(k, l, s.show[k], `data-show="${k}"`)).join('')}
+    <div class="rf-grp"><span class="lab">Layout</span><div class="rf-seg">${LAYOUTS.map(([k, l]) => `<button type="button" data-layout="${k}" aria-pressed="${s.layout === k}">${l}</button>`).join('')}</div></div>
+    <div class="rf-grp"><span class="lab">Paper</span><div class="rf-seg">${['A4', 'A5'].map((k) => `<button type="button" data-paper="${k}" aria-pressed="${s.paper === k}">${k}</button>`).join('')}</div></div>
+    <div class="rf-grp"><span class="lab">Include</span><div class="rf-chips">${SHOW.map(([k, l]) => chip(k, l, s.show[k], `data-show="${k}"`)).join('')}</div></div>
+    <div class="rf-grp"><span class="lab">Pages</span><div class="rf-chips">
       ${chip('flow', 'Flow questions', s.flow && s.layout !== 'full', `data-opt="flow" ${s.layout === 'full' ? 'disabled title="Full page keeps one question per page, with room for notes"' : 'title="Run sections on without starting a new page"'}`)}
-      ${chip('contents', 'Contents page', s.contents, 'data-opt="contents"')}${chip('tabs', 'Section tabs', s.tabs, 'data-opt="tabs"')}</div>
-    <label class="rf-size" for="gsize"><span class="lab" style="margin:0">All questions</span><input type="range" id="gsize" min="60" max="140" step="5" value="${Math.round(s.size * 100)}"><output id="gout">${pct(s.size)}</output>${s.size !== 1 ? '<button type="button" data-greset title="Back to 100%">Reset</button>' : ''}</label>`;
+      ${chip('contents', 'Contents page', s.contents, 'data-opt="contents"')}${chip('tabs', 'Section tabs', s.tabs, 'data-opt="tabs"')}</div></div>
+    <div class="rf-grp"><label class="lab" for="gsize">All questions</label><div class="rf-size"><input type="range" id="gsize" min="60" max="140" step="5" value="${Math.round(s.size * 100)}"><output id="gout">${pct(s.size)}</output>${s.size !== 1 ? '<button type="button" data-greset title="Back to 100%">Reset</button>' : ''}</div></div>`;
 }
 
 $('controls').addEventListener('click', (/** @type {MouseEvent} */ e) => {
