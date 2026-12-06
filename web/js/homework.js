@@ -170,7 +170,7 @@ function render() {
       ${locked ? '<p class="banner">A student has started this homework, so its questions are fixed. You can still change the details.</p>' : ''}
       <div class="hwb-filters">
         <input type="search" id="f-q" placeholder="Search question or topic" value="${esc(F.q)}" aria-label="Search">
-        <select id="f-chapter" aria-label="Chapter"><option value="">All chapters</option>${bank.chapters.map((c) => `<option value="${esc(c.id)}" ${c.id === F.chapter ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
+        <select id="f-chapter" aria-label="Area of study"><option value="">All areas of study</option>${bank.chapters.map((c) => `<option value="${esc(c.id)}" ${c.id === F.chapter ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
         <select id="f-topic" aria-label="Topic"><option value="">All topics</option>${bank.chapters.filter((c) => !F.chapter || c.id === F.chapter).flatMap((c) => c.topics).map((t) => `<option value="${esc(t.id)}" ${t.id === F.topic ? 'selected' : ''}>${esc(t.code ? `${t.code} ` : '')}${esc(t.title)}</option>`).join('')}</select>
         <select id="f-format" aria-label="Format"><option value="">MC and written</option><option value="mc" ${F.format === 'mc' ? 'selected' : ''}>Multiple choice</option><option value="written" ${F.format === 'written' ? 'selected' : ''}>Written</option></select>
         <select id="f-diff" aria-label="Difficulty"><option value="">Any difficulty</option>${Object.entries(DIFF).map(([k, [l]]) => `<option value="${k}" ${F.diff === k ? 'selected' : ''}>${l}</option>`).join('')}</select>

@@ -4,7 +4,7 @@
    Methods petrol, Chemistry amber. */
 /* vprepcaa: the blue-sky look from the home page and the Wattle onboarding.
    Sky-blue header band fading into pale sky paper, white cards with soft blue shadows,
-   Instrument Serif headings, Inter for everything else, Wattle-blue buttons.
+   Instrument Serif for the site name only; Calibri (Carlito on the web) for everything else.
    Subject colours: General blue, Methods petrol, Chemistry amber. */
 :root {
   color-scheme: light;
@@ -20,11 +20,11 @@
   --shadow: 0 1px 2px rgba(15, 29, 51, .05), 0 14px 32px -20px rgba(10, 60, 150, .38);
   --shadow-lift: 0 1px 2px rgba(15, 29, 51, .06), 0 22px 44px -22px rgba(10, 60, 150, .5);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
-  --f-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
-  --f-display: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --f-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-serif: Calibri, Carlito, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; /* headings and big numbers (Andy: no serif outside the site name) */
+  --f-display: Calibri, Carlito, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --f-body: Calibri, Carlito, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --f-brand: var(--f-serif);
+  --f-brand: "Instrument Serif", Georgia, "Times New Roman", serif; /* the site name only */
   /* Old names, kept so nothing breaks */
   --navy: var(--ink); --navy-2: #1f3554; --teal: var(--accent); --teal-dark: var(--accent-dark);
   --muted: var(--ink-2); --line: var(--rule); --bg: var(--paper); --error: var(--red); --ok-bg: var(--accent-soft); --ok-ink: var(--accent-dark);
@@ -35,7 +35,7 @@ body { margin: 0; font: 15.5px/1.5 var(--f-body); color: var(--ink); -webkit-fon
   background: linear-gradient(180deg, #cfe3ff 0, #e6f1ff 150px, var(--paper) 340px) no-repeat, var(--paper); }
 a { color: var(--accent); }
 h1, h2, h3, h4 { font-family: var(--f-display); color: var(--ink); line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
-h1, h2 { font-family: var(--f-serif); font-weight: 400; letter-spacing: -.005em; }
+h1, h2 { font-family: var(--f-serif); font-weight: 700; letter-spacing: -.005em; }
 h1 { margin-top: 0; font-size: 2.3rem; line-height: 1.05; }
 h1 em, h2 em { font-style: italic; }
 h2 { margin: 2rem 0 .5rem; font-size: 1.65rem; line-height: 1.1; }
@@ -137,7 +137,7 @@ input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--acce
 .class-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; }
 .class-item { background: #fff; border: 1px solid var(--rule); border-radius: 14px; padding: .9rem 1.1rem; transition: box-shadow .2s, border-color .2s; }
 .class-item:hover { border-color: var(--grid-strong); box-shadow: var(--shadow); }
-.class-title { font-family: var(--f-serif); font-weight: 400; font-size: 1.35rem; line-height: 1.15; color: var(--ink); }
+.class-title { font-family: var(--f-serif); font-weight: 700; font-size: 1.35rem; line-height: 1.15; color: var(--ink); }
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .6rem; font-size: .95rem; }
 .join-code { font-family: var(--f-mono); font-size: 1.05rem; letter-spacing: .15em; background: var(--accent-soft); padding: .15rem .55rem; border-radius: 8px; color: var(--accent-dark); }
 

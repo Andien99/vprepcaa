@@ -9,7 +9,7 @@ import { mountTeacherDashboard } from './teacher.js';
 import { demoAllowed, demoMe, demoOverview, demoRoster, demoStudentStats } from './demo-teacher.js';
 import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
 import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
-import { subjectStyle, studyDesign, getCovered, setCovered, coveredCount, coveredFrom, hasCovered, hasOldOnboarding } from './subjects.js';
+import { subjectStyle, defaultColour, setTheme, shade, THEME_SWATCHES, studyDesign, getCovered, setCovered, coveredCount, coveredFrom, hasCovered, hasOldOnboarding } from './subjects.js';
 
 const DEMO = new URLSearchParams(location.search).get('demo') === 'teacher' && demoAllowed();
 
@@ -163,7 +163,7 @@ function wattleLine(/** @type {any} */ d) {
   if (fresh) return { mood: 'happy', text: `<b>${fresh.pct}% on ${esc(fresh.title)}.</b> Your teacher marked it. Ripper!` };
   if (fix >= 2) return { mood: 'checklist', text: `<b>${fix} questions to fix</b> are in today's sets. They're the quickest marks you'll win back.` };
   if (dailyLeft) return { mood: 'wave', text: `Today's set is about <b>${d.daily.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.marks, 0)} marks</b>. Let's knock it over.` };
-  return { mood: 'happy', text: 'Nothing due right now. Good time to try a chapter you haven\'t started.' };
+  return { mood: 'happy', text: 'Nothing due right now. Good time to try an area of study you haven\'t started.' };
 }
 
 /** Wattle in the hero: always there, with a line that can be closed for the day. */
@@ -268,32 +268,79 @@ function markSubjectSeen(d, /** @type {string} */ code) {
   }
 }
 
-/** Subject buttons in the header, each in its subject's colour, with today's daily questions
- *  as a little progress bar and a red dot when something needs a look. @param {any} d */
+let thumbAt = /** @type {{ left: number, width: number } | null} */ (null);
+/** The subject toggle in the header: one segment per subject in its colour, a white
+ *  thumb that slides to the picked one, today's daily questions as a little bar, a red
+ *  dot when something needs a look, and a palette button for the colours. @param {any} d */
 function renderSubjectBar(d) {
   const bar = /** @type {HTMLElement} */ ($('subject-bar'));
   const subs = subjectsOf(d);
   bar.hidden = !subs.length;
   if (!subs.length) return;
-  bar.innerHTML = subs
-    .map((x) => {
-      const daily = d.daily.find((/** @type {any} */ s) => s.subjectCode === x.code);
-      const pct = daily?.total ? Math.round((100 * daily.done) / daily.total) : 0;
-      const notes = x.code === subject ? [] : notesFor(d, x.code);
-      const dailyText = daily ? (daily.done >= daily.total ? "today's questions done" : `${daily.done} of ${daily.total} of today's questions done`) : 'no daily questions today';
-      const label = `${x.name.replace(/ Units 3&4$/, '')}: ${dailyText}${notes.length ? `. ${notes.join('. ')}` : ''}`;
-      return `<button type="button" role="tab" class="sbtn ${daily && daily.done >= daily.total ? 'full' : ''}" aria-selected="${x.code === subject}" data-sub="${esc(x.code)}" style="--sc:${x.colour};--ss:${x.soft}" title="${esc(label)}" aria-label="${esc(label)}">
-        <span class="sw" aria-hidden="true"></span><span class="nm">${esc(x.short)}</span>${daily ? `<span class="dn" aria-hidden="true">${daily.done}/${daily.total}</span>` : '<span></span>'}
-        <span class="db" aria-hidden="true"><i style="width:${pct}%"></i></span>
-        ${notes.length ? '<span class="dot" aria-hidden="true"></span>' : ''}</button>`;
-    })
-    .join('');
+  bar.innerHTML =
+    '<span class="thumb" aria-hidden="true"></span>' +
+    subs
+      .map((x) => {
+        const daily = d.daily.find((/** @type {any} */ s) => s.subjectCode === x.code);
+        const pct = daily?.total ? Math.round((100 * daily.done) / daily.total) : 0;
+        const notes = x.code === subject ? [] : notesFor(d, x.code);
+        const dailyText = daily ? (daily.done >= daily.total ? "today's questions done" : `${daily.done} of ${daily.total} of today's questions done`) : 'no daily questions today';
+        const label = `${x.name.replace(/ Units 3&4$/, '')}: ${dailyText}${notes.length ? `. ${notes.join('. ')}` : ''}`;
+        return `<button type="button" role="tab" class="sbtn ${daily && daily.done >= daily.total ? 'full' : ''}" aria-selected="${x.code === subject}" data-sub="${esc(x.code)}" style="--sc:${x.colour};--ss:${x.soft}" title="${esc(label)}" aria-label="${esc(label)}">
+          <span class="sw" aria-hidden="true"></span><span class="nm">${esc(x.short)}</span>${daily ? `<span class="dn" aria-hidden="true">${daily.done}/${daily.total}</span>` : '<span></span>'}
+          <span class="db" aria-hidden="true"><i style="width:${pct}%"></i></span>
+          ${notes.length ? '<span class="dot" aria-hidden="true"></span>' : ''}</button>`;
+      })
+      .join('') +
+    `<button type="button" class="theme-btn" id="theme-open" aria-label="Change subject colours" title="Change subject colours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.4 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="10.5" cy="7.2" r="1.2" fill="currentColor"/><circle cx="15" cy="7.5" r="1.2" fill="currentColor"/></svg></button>`;
+  // Slide the thumb from where it was to the picked subject.
+  const thumb = /** @type {HTMLElement} */ (bar.querySelector('.thumb'));
+  const on = /** @type {HTMLElement | null} */ (bar.querySelector('.sbtn[aria-selected="true"]'));
+  if (on) {
+    const to = { left: on.offsetLeft, width: on.offsetWidth };
+    const from = thumbAt ?? to;
+    thumb.style.transition = 'none';
+    thumb.style.transform = `translateX(${from.left}px)`;
+    thumb.style.width = `${from.width}px`;
+    thumb.style.setProperty('--sc', on.style.getPropertyValue('--sc'));
+    void thumb.offsetWidth;
+    thumb.style.transition = '';
+    thumb.style.transform = `translateX(${to.left}px)`;
+    thumb.style.width = `${to.width}px`;
+    thumbAt = to;
+  }
   bar.querySelectorAll('[data-sub]').forEach((/** @type {any} */ b) =>
     b.addEventListener('click', () => {
       if (b.dataset.sub === subject) return;
       pickSubject(d, b.dataset.sub ?? '');
     }),
   );
+  $('theme-open').addEventListener('click', () => openThemes(d));
+}
+// Fonts and window size move the segments: keep the thumb under the picked one.
+addEventListener('resize', () => {
+  const on = /** @type {HTMLElement | null} */ (document.querySelector('#subject-bar .sbtn[aria-selected="true"]'));
+  const thumb = /** @type {HTMLElement | null} */ (document.querySelector('#subject-bar .thumb'));
+  if (!on || !thumb) return;
+  thumbAt = { left: on.offsetLeft, width: on.offsetWidth };
+  thumb.style.transition = 'none';
+  thumb.style.transform = `translateX(${thumbAt.left}px)`;
+  thumb.style.width = `${thumbAt.width}px`;
+});
+document.fonts?.ready.then(() => dispatchEvent(new Event('resize')));
+
+/** Colours the page (header, hero, buttons, background) in the picked subject's colour. */
+function applyTheme(/** @type {string} */ colour) {
+  const root = document.documentElement.style;
+  root.setProperty('--th', colour);
+  root.setProperty('--th-deep', shade(colour, -0.28));
+  root.setProperty('--th-mid', shade(colour, 0.18));
+  root.setProperty('--th-light', shade(colour, 0.42));
+  root.setProperty('--th-soft', shade(colour, 0.88));
+  root.setProperty('--th-paper', shade(colour, 0.955));
+  root.setProperty('--th-tint', shade(colour, 0.8));
+  document.documentElement.classList.add('themed');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colour);
 }
 
 /** Switches the whole dashboard to one subject. @param {any} d */
@@ -309,6 +356,7 @@ function pickSubject(d, /** @type {string} */ code) {
   const dash = /** @type {HTMLElement} */ ($('dash'));
   dash.style.setProperty('--sc', st?.colour ?? 'var(--accent)');
   dash.style.setProperty('--ss', st?.soft ?? 'var(--accent-soft)');
+  if (st) applyTheme(st.colour);
   renderSubjectBar(d);
   renderToday(d);
   renderHomework(d);
@@ -316,12 +364,58 @@ function pickSubject(d, /** @type {string} */ code) {
   renderRecent(d);
 }
 
+// ---- Theme colours: students pick their own colour for each subject ------------------------
+
+/** @param {any} d */
+function openThemes(d) {
+  const dlg = /** @type {HTMLDialogElement} */ ($('theme-dialog'));
+  const draw = () => {
+    $('theme-list').innerHTML = subjectsOf(d)
+      .map((x) => {
+        const st = subjectStyle(x.code, x.name);
+        const def = defaultColour(x.code);
+        const sw = [...new Set([def, ...THEME_SWATCHES])]
+          .map((c) => `<button type="button" class="swatch ${c.toLowerCase() === st.colour.toLowerCase() ? 'on' : ''}" data-sub="${esc(x.code)}" data-c="${c}" style="--c:${c}" aria-label="${c === def ? 'Default colour' : `Colour ${c}`}" aria-pressed="${c.toLowerCase() === st.colour.toLowerCase()}"></button>`)
+          .join('');
+        return `<div class="trow" style="--sc:${st.colour}">
+          <div class="tname"><span class="sw"></span><b>${esc(x.name.replace(/ Units 3&4$/, ''))}</b>${st.custom ? `<button type="button" class="linklike" data-reset="${esc(x.code)}">Reset</button>` : '<span class="muted small">Default</span>'}</div>
+          <div class="swatches">${sw}<label class="custom" title="Any colour"><input type="color" value="${st.colour}" data-sub="${esc(x.code)}" aria-label="Any colour for ${esc(x.short)}"><span>Custom</span></label></div>
+        </div>`;
+      })
+      .join('');
+  };
+  const changed = () => {
+    draw();
+    renderSubjectBar(d);
+    pickSubject(d, subject);
+  };
+  draw();
+  $('theme-list').onclick = (/** @type {any} */ e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.reset) setTheme(b.dataset.reset, null);
+    else if (b.dataset.c) setTheme(b.dataset.sub, b.dataset.c === defaultColour(b.dataset.sub) ? null : b.dataset.c);
+    else return;
+    changed();
+  };
+  $('theme-list').oninput = (/** @type {any} */ e) => {
+    if (e.target.type !== 'color') return;
+    setTheme(e.target.dataset.sub, e.target.value);
+    renderSubjectBar(d);
+    pickSubject(d, subject);
+  };
+  $('theme-list').onchange = (/** @type {any} */ e) => { if (e.target.type === 'color') draw(); };
+  $('theme-close').onclick = () => dlg.close();
+  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+  dlg.showModal();
+}
+
 /** @param {any} d */
 function renderToday(d) {
   $('today-date').textContent = fmtDay(d.today, { weekday: 'long', day: 'numeric', month: 'long' });
   const s = d.daily.find((/** @type {any} */ x) => x.subjectCode === subject);
   if (!s) {
-    $('today').innerHTML = emptyState('thinking', `<b>No daily questions yet.</b>They appear once your teacher opens a chapter${d.subjects.length ? '' : ' and you have joined a class'}.`);
+    $('today').innerHTML = emptyState('thinking', `<b>No daily questions yet.</b>They appear once your teacher opens an area of study${d.subjects.length ? '' : ' and you have joined a class'}.`);
     return;
   }
   const colour = subjectsOf(d).find((x) => x.code === s.subjectCode)?.colour ?? 'var(--green)';
@@ -389,7 +483,7 @@ function renderProgress(d) {
   const s = d.subjects.find((/** @type {any} */ x) => x.code === subject);
   if (!s) {
     $('prog-head').innerHTML = '';
-    $('chapters').innerHTML = '<div class="empty">No chapters for this subject yet.</div>';
+    $('chapters').innerHTML = '<div class="empty">No areas of study for this subject yet.</div>';
     return;
   }
   const counts = { completed: 0, in_progress: 0, not_started: 0, locked: 0 };
@@ -415,8 +509,7 @@ function renderProgress(d) {
   const psum = `<div class="psum" style="--sc:${st.colour};--ss:${st.soft}">
       <span class="ico">${esc(s.code.replace(/34$/, ''))}</span>
       <div><div class="l1"><span>${s.attempted} of ${s.questions} questions tried</span><span>${s.scorePct != null ? `${s.scorePct}% of marks` : 'no marks yet'}</span></div>${bar(s.coveragePct, st.colour)}</div>
-      <div class="l3"><span class="tg good">${counts.completed} chapter${counts.completed === 1 ? '' : 's'} completed</span><span class="tg">${remaining} remaining</span>${counts.in_progress ? `<span class="tg retrieval">${counts.in_progress} in progress</span>` : ''}${counts.locked ? `<span class="tg line">${counts.locked} not open yet</span>` : ''}${s.fixDue ? `<span class="tg fix">${s.fixDue} to fix</span>` : ''}</div>
-      ${s.weakTypes?.length ? `<div class="l3"><span class="muted small" style="align-self:center">Work on:</span>${s.weakTypes.map((/** @type {any} */ t) => `<a class="nt nc-${esc(t.colour)}" style="text-decoration:none" href="/bank/?subject=${esc(s.code)}&amp;type=${encodeURIComponent(t.id)}" title="${t.mastery}% mastery over ${t.attempts} answers">${esc(t.name)} · ${t.mastery}%</a>`).join('')}</div>` : ''}
+      <div class="l3"><span class="tg good">${counts.completed} area${counts.completed === 1 ? '' : 's'} completed</span><span class="tg">${remaining} remaining</span>${counts.in_progress ? `<span class="tg retrieval">${counts.in_progress} in progress</span>` : ''}${counts.locked ? `<span class="tg line">${counts.locked} not open yet</span>` : ''}${s.fixDue ? `<span class="tg fix">${s.fixDue} to fix</span>` : ''}</div>
       ${covered}
     </div>`;
   const rows = s.chapters
@@ -424,7 +517,7 @@ function renderProgress(d) {
       const icon = c.status === 'completed' ? TICK : c.status === 'locked' ? LOCK : String(i + 1);
       const label = c.status === 'completed' ? 'Completed' : c.status === 'locked' ? 'Not open yet' : c.status === 'in_progress' ? 'In progress' : 'Not started';
       const topics = c.topics
-        .map((/** @type {any} */ t) => `<div class="topic"><span class="nm">${t.code && !/^T\d+$/.test(t.code) ? `${esc(t.code)} ` : ''}${esc(t.title)}</span>${bar(t.mastery, t.mastery == null ? '' : t.mastery >= 70 ? 'var(--green)' : t.mastery >= 40 ? 'var(--gold)' : 'var(--red)')}<span class="pc">${t.mastery == null ? `${t.attempted}/${t.questions}` : `${t.mastery}%`}</span></div>`)
+        .map((/** @type {any} */ t) => `<div class="topic"><span class="nm">${esc(t.title)}</span>${bar(t.mastery, t.mastery == null ? '' : t.mastery >= 70 ? 'var(--green)' : t.mastery >= 40 ? 'var(--gold)' : 'var(--red)')}<span class="pc">${t.mastery == null ? `${t.attempted}/${t.questions}` : `${t.mastery}%`}</span></div>`)
         .join('');
       return `<details class="ch ${c.status}"><summary>
         <span class="st ${c.status}" aria-hidden="true">${icon}</span>
@@ -433,7 +526,7 @@ function renderProgress(d) {
       </summary>${topics ? `<div class="topics"><div class="muted small">Topic mastery (recent answers count most)</div>${topics}</div>` : ''}</details>`;
     })
     .join('');
-  $('chapters').innerHTML = psum + (rows ? `<div class="chlist">${rows}</div>` : '<div class="empty">Chapters appear here once questions are added for this subject.</div>');
+  $('chapters').innerHTML = psum + (rows ? `<div class="chlist">${rows}</div>` : '<div class="empty">Areas of study appear here once questions are added for this subject.</div>');
   document.getElementById('cover-sum')?.addEventListener('click', () => openCover(s.code, s.name));
 }
 
@@ -532,25 +625,40 @@ function setupCover() {
   });
 }
 
-/** @param {any} d */
+/** Daily streak: the two numbers, this week as seven days, and the four weeks before it as
+ *  a quiet row of dots. No dates or legend: hover a day for the detail. @param {any} d */
 function renderStreak(d) {
   const st = d.streak;
-  const cal = st.calendar;
-  const pad = (new Date(utc(cal[0].date)).getUTCDay() + 6) % 7; // Monday first
-  const cells = [
-    ...['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span class="dow">${x}</span>`),
-    ...Array.from({ length: pad }, () => '<span class="d pad"></span>'),
-    ...cal.map((/** @type {any} */ c) => {
-      const tip = c.total ? `${c.done} of ${c.total} daily questions` : c.level === 'none' ? 'No practice' : 'Practised';
-      return `<span class="d ${c.level} ${c.date === d.today ? 'today' : ''}" title="${esc(fmtDay(c.date, { weekday: 'short', day: 'numeric', month: 'short' }))}: ${tip}">${Number(c.date.slice(8))}</span>`;
-    }),
-  ];
-  const note = st.today ? 'Today counts. Nice.' : st.current ? 'Answer a daily question today to keep it going.' : 'Answer a daily question to start a streak.';
+  const byDate = new Map(st.calendar.map((/** @type {any} */ c) => [c.date, c]));
+  const dow = (new Date(utc(d.today)).getUTCDay() + 6) % 7; // 0 = Monday
+  const monday = addDay(d.today, -dow);
+  const tip = (/** @type {string} */ date, /** @type {any} */ c) => `${fmtDay(date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${!c ? 'No practice' : c.total ? `${c.done} of ${c.total} daily questions` : c.level === 'none' ? 'No practice' : 'Practised'}`;
+  const week = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+    .map((l, i) => {
+      const date = addDay(monday, i);
+      const c = byDate.get(date);
+      const future = i > dow;
+      const lv = future ? 'future' : c?.level ?? 'none';
+      return `<span class="wd ${lv} ${date === d.today ? 'today' : ''}" title="${esc(future ? fmtDay(date, { weekday: 'long' }) : tip(date, c))}"><i>${lv === 'full' ? TICK : lv === 'most' || lv === 'some' ? '<b></b>' : ''}</i><small>${l}</small></span>`;
+    })
+    .join('');
+  const past = Array.from({ length: 28 }, (_, k) => addDay(monday, k - 28))
+    .map((date) => {
+      const c = byDate.get(date);
+      return `<i class="${c?.level ?? 'none'}" title="${esc(tip(date, c))}"></i>`;
+    })
+    .join('');
+  const note = st.today ? 'Today counts. Nice.' : st.current ? 'One daily question today keeps it going.' : 'Answer a daily question to start a streak.';
   $('streak').innerHTML = `
-    <div class="streak-line"><div><b>${st.current}</b><span>Current streak</span></div><div><b>${st.best}</b><span>Best streak</span></div><p>${note}</p></div>
-    <div class="cal">${cells.join('')}</div>
-    <div class="legend"><span><i style="background:var(--green)"></i>All done</span><span><i style="background:#f2d65a"></i>Most</span><span><i style="background:#fbf3c8"></i>Some</span><span><i style="background:var(--grid)"></i>None</span></div>`;
+    <div class="streak2">
+      <div class="big"><b>${st.current}</b><span>day${st.current === 1 ? '' : 's'} in a row</span></div>
+      <div class="best"><b>${st.best}</b><span>best</span></div>
+      <p>${note}</p>
+    </div>
+    <div class="week" role="list" aria-label="This week">${week}</div>
+    <div class="past" aria-label="The four weeks before"><span class="muted small">Last 4 weeks</span><span class="dots">${past}</span></div>`;
 }
+const addDay = (/** @type {string} */ date, /** @type {number} */ n) => new Date(utc(date) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** @param {any} d */
 function renderRecent(d) {

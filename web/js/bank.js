@@ -87,7 +87,7 @@ const ERR = /** @type {Record<string, string>} */ ({
   type_exists: 'A question type with that name already exists.',
   not_yours: "You can only edit your school's own questions.",
   admins_only: 'Only admins can change question types and areas.',
-  topic_required: 'Choose the chapter topic for the new questions.',
+  topic_required: 'Choose the topic (and so the area of study) for the new questions.',
   bad_number: 'Question numbers look like 4, 12 or MC7.',
   png_jpeg_or_webp: 'Images must be PNG, JPEG or WebP.',
   image_too_big: 'Images must be under 6 MB.',
@@ -207,7 +207,7 @@ function groupOf(/** @type {any} */ r) {
   }
   if (g === 'chapter') {
     const t = topicById.get(r.topicId);
-    return t ? [`${String(t.chapter.position).padStart(3, '0')}`, esc(t.chapter.title)] : ['zz', 'No chapter'];
+    return t ? [`${String(t.chapter.position).padStart(3, '0')}`, esc(t.chapter.title)] : ['zz', 'No area of study'];
   }
   return ['', ''];
 }
@@ -342,7 +342,7 @@ function renderTable() {
     for (const [, g] of [...groups].sort((a, b) => a[0].localeCompare(b[0]))) body += `<tr class="gh"><td colspan="10">${g.label}<span class="muted">${g.rows.length}</span></td></tr>${g.rows.map(rowHTML).join('')}`;
   } else body = list.map(rowHTML).join('');
   $('tblwrap').innerHTML = list.length ? `<table class="nt-table">${head}<tbody>${body}</tbody></table>` : `<div style="margin:16px">${emptyState('confused', '<b>No questions match.</b>Try clearing a filter or two.')}</div>`;
-  $('locked').textContent = !staff() && lockedCount ? `${lockedCount} more questions are in chapters your teacher hasn't opened yet.` : '';
+  $('locked').textContent = !staff() && lockedCount ? `${lockedCount} more questions are in areas of study your teacher hasn't opened yet.` : '';
   $('tblwrap').querySelectorAll('tr.row').forEach((/** @type {any} */ tr) =>
     tr.addEventListener('click', (/** @type {any} */ e) => {
       if (e.target.closest('[data-star]')) return;
@@ -389,7 +389,7 @@ async function openDetail(/** @type {string} */ id) {
     ['Section', esc(r.section ?? '—')],
     ['Question type', r.typeIds.map((/** @type {string} */ x) => typeById.get(x)).filter(Boolean).map((/** @type {any} */ x, /** @type {number} */ i) => tag(x.name, x.colour, i === 0 ? 'Primary type' : '')).join('') || '—'],
     ['Study design area', r.areaIds.map((/** @type {string} */ x) => areaById.get(x)).filter(Boolean).map((/** @type {any} */ a) => dotTag(a.name, a.colour)).join('') || '—'],
-    ['Chapter', t ? `${esc(t.chapter.title)} · <span class="muted">${esc(t.title)}</span>` : '—'],
+    ['Area of study', t ? `${esc(t.chapter.title)} · <span class="muted">${esc(t.title)}</span>` : '—'],
     ['Marks', String(r.marks)],
     ['Difficulty', d ? tag(d[0], d[1]) : '—'],
     ['State % correct', r.statePct != null ? `${Math.round(r.statePct)}%` : '—'],
@@ -484,8 +484,8 @@ async function openEditor(/** @type {any} */ r) {
       <fieldset><legend>Classification</legend>
         <label>Question type (first is primary)</label><div class="tagbox" id="typebox">${typeBox()}</div>
         <label style="margin-top:8px">Study design area</label><div class="chipset" id="areabox">${meta.areas.map((/** @type {any} */ a) => `<button type="button" class="fchip" aria-pressed="${areaIds.has(a.id)}" data-area="${esc(a.id)}">${dotTag(a.name, a.colour)}</button>`).join('')}</div>
-        <label for="e-topic" style="margin-top:8px">Chapter topic (decides who can see it)</label>
-        <select id="e-topic">${meta.chapters.map((/** @type {any} */ c) => `<optgroup label="${esc(c.title)}">${c.topics.map((/** @type {any} */ t) => `<option value="${esc(t.id)}" ${t.id === topicIds[0] ? 'selected' : ''}>${esc(t.code)} ${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select>
+        <label for="e-topic" style="margin-top:8px">Topic (its area of study decides who can see it)</label>
+        <select id="e-topic">${meta.chapters.map((/** @type {any} */ c) => `<optgroup label="${esc(c.title)}">${c.topics.map((/** @type {any} */ t) => `<option value="${esc(t.id)}" ${t.id === topicIds[0] ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select>
       </fieldset>
       <fieldset><legend>State results (examiners' report)</legend>
         <div class="row2">
@@ -629,8 +629,8 @@ function addQuestionsDialog(/** @type {string | null} */ paperId = null) {
         <div><label for="aq-paper">Paper</label><select id="aq-paper">${editable.map((/** @type {any} */ p) => `<option value="${esc(p.id)}" ${p.id === paperId ? 'selected' : ''}>${esc(p.code)} (${p.count} questions)</option>`).join('')}</select></div>
         <div><label for="aq-marks">Marks each (MC: 1)</label><input id="aq-marks" type="number" min="1" value="1"></div>
       </div>
-      <label for="aq-topic">Chapter topic</label>
-      <select id="aq-topic">${meta.chapters.map((/** @type {any} */ c) => `<optgroup label="${esc(c.title)}">${c.topics.map((/** @type {any} */ t) => `<option value="${esc(t.id)}">${esc(t.code)} ${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select>
+      <label for="aq-topic">Topic</label>
+      <select id="aq-topic">${meta.chapters.map((/** @type {any} */ c) => `<optgroup label="${esc(c.title)}">${c.topics.map((/** @type {any} */ t) => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')}</optgroup>`).join('')}</select>
       <div class="dropzone" id="drop">Drop question images here (named like <code>Q4.png</code>, <code>MC12.png</code> or <code>2026 E2 Q3.png</code>)<br><input type="file" id="aq-files" multiple accept="image/png,image/jpeg,image/webp" style="margin-top:8px"></div>
       <label for="aq-nums">Or type question numbers</label><input id="aq-nums" placeholder="MC1-MC20, Q1-Q6">
       <div class="uplist" id="aq-list"></div>

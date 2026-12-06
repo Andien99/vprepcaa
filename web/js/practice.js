@@ -1076,7 +1076,7 @@ async function load(/** @type {number | null} */ at = null, toResults = false) {
   for (const k of ['mode', 'subject', 'chapter', 'assignment']) if (params.get(k)) q.set(k, /** @type {string} */ (params.get(k)));
   const { status, data } = await api(`/api/v1/practice/session?${q}`);
   if (status !== 200) {
-    const msg = /** @type {Record<string, string>} */ ({ students_only: 'Practice sets are for student accounts.', chapter_locked: "Your teacher hasn't opened this chapter yet.", not_found: "That set doesn't exist or isn't open yet." })[data.error] ?? 'This set could not load.';
+    const msg = /** @type {Record<string, string>} */ ({ students_only: 'Practice sets are for student accounts.', chapter_locked: "Your teacher hasn't opened this area of study yet.", not_found: "That set doesn't exist or isn't open yet." })[data.error] ?? 'This set could not load.';
     $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="${DASH}">← Dashboard</a><div class="ti"><h1>${esc(msg)}</h1></div>`;
     $('qcard').innerHTML = '';
     $('abody').innerHTML = '';
