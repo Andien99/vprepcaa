@@ -4,6 +4,7 @@
 // Loads with raw D1 queries (one batch), then works in memory: a student's data is a
 // few thousand rows at most.
 import { TIME_ZONE, localDate, addDays, questionStats, topicStats, pickDailySet, streaks } from './daily.js';
+import { getPlan, isRestDay, setDateFor, setSize, subjectPlan, focusQuestions } from './plan.js';
 
 /** A chapter counts as completed once this share of its questions has been answered. */
 export const CHAPTER_DONE_SHARE = 0.8;
@@ -32,6 +33,10 @@ const SOURCE_TITLE = /** @type {Record<string, string>} */ ({
 export async function buildDashboard(DB, userId, opts = {}) {
   const now = opts.now ?? Date.now();
   const today = localDate(now);
+  // The student's daily-question set-up (defaults until they save one on /welcome/daily/).
+  const { plan, saved: planSaved } = await getPlan(DB, userId);
+  const setDate = setDateFor(plan, today);
+  const restToday = isRestDay(plan, today);
 
   const [classesRes, chaptersRes, accessRes, topicsRes, questionsRes, attemptsRes, progressRes, assignmentsRes, setsRes, typesRes] = await DB.batch([
     DB.prepare(
@@ -60,7 +65,8 @@ export async function buildDashboard(DB, userId, opts = {}) {
     DB.prepare(
       `SELECT q.id, q.subject_id AS subjectId, q.source_ref AS ref, q.marks, q.difficulty, q.state_pct_correct AS statePct,
               q.format, t.id AS topicId, t.chapter_id AS chapterId,
-              (SELECT x.question_type_id FROM question_type_tags x WHERE x.question_id = q.id AND x.is_primary = 1) AS typeId
+              (SELECT x.question_type_id FROM question_type_tags x WHERE x.question_id = q.id AND x.is_primary = 1) AS typeId,
+              (SELECT group_concat(sa.code) FROM question_area_tags x JOIN study_areas sa ON sa.id = x.study_area_id WHERE x.question_id = q.id) AS areaCodes
          FROM questions q
          JOIN question_topics qt ON qt.question_id = q.id AND qt.is_primary = 1
          JOIN topics t ON t.id = qt.topic_id
@@ -109,7 +115,7 @@ export async function buildDashboard(DB, userId, opts = {}) {
   /** @type {any[]} */ const chapterRows = chaptersRes.results;
   const open = new Set(/** @type {any[]} */ (accessRes.results).filter((r) => r.canAccess).map((r) => r.chapterId));
   /** @type {any[]} */ const topicRows = topicsRes.results;
-  /** @type {any[]} */ const questionRows = questionsRes.results;
+  /** @type {any[]} */ const questionRows = /** @type {any[]} */ (questionsRes.results).map((q) => ({ ...q, areas: q.areaCodes ? String(q.areaCodes).split(',') : [] }));
   /** @type {any[]} */ const attemptRowsDesc = attemptsRes.results;
   /** @type {any[]} */ const assignmentRows = assignmentsRes.results;
   /** @type {any[]} */ const setRows = setsRes.results;
@@ -194,16 +200,24 @@ export async function buildDashboard(DB, userId, opts = {}) {
     if (!setsByDate.has(r.setDate)) setsByDate.set(r.setDate, new Map());
     setsByDate.get(r.setDate)?.set(r.subjectId, JSON.parse(r.items));
   }
-  const todaysSets = setsByDate.get(today) ?? new Map();
+  // The current set is today's, or this week's (stored under Monday) on a weekly plan.
+  const todaysSets = setsByDate.get(setDate) ?? new Map();
   const toCreate = [];
-  for (const subjectId of subjects.keys()) {
-    if (todaysSets.has(subjectId)) continue;
-    const eligible = /** @type {Question[]} */ (questionRows.filter((q) => q.subjectId === subjectId && open.has(q.chapterId)));
+  for (const [subjectId, subj] of subjects) {
+    if (todaysSets.has(subjectId) || restToday) continue;
+    const sp = subjectPlan(plan, subj.code);
+    if (!sp.on) continue;
+    const open_ = questionRows.filter((q) => q.subjectId === subjectId && open.has(q.chapterId));
+    // Focus on the Units / areas of study picked in the set-up (all of them if none).
+    const eligible = /** @type {Question[]} */ (focusQuestions(open_, sp.areas));
     if (!eligible.length) continue;
     // Mastery is tracked per question type (as in Pixel Practice), falling back to the topic.
     const skillQs = eligible.map((q) => ({ ...q, topicId: /** @type {any} */ (q).typeId ?? q.topicId }));
     const skillTopics = topicStats(attempts, new Map(skillQs.map((q) => [q.id, q.topicId])), now);
-    const items = pickDailySet({ questions: skillQs, stats, topics: skillTopics, today, seed: `${userId}:${subjectId}:${today}` });
+    const items = pickDailySet({
+      questions: skillQs, stats, topics: skillTopics, today, seed: `${userId}:${subjectId}:${setDate}`,
+      size: setSize(plan), mistakes: plan.mistakes, review: plan.review, level: plan.level,
+    });
     if (!items.length) continue;
     toCreate.push({ subjectId, items });
   }
@@ -214,15 +228,15 @@ export async function buildDashboard(DB, userId, opts = {}) {
           crypto.randomUUID(),
           userId,
           s.subjectId,
-          today,
+          setDate,
           JSON.stringify(s.items),
         ),
       ),
     );
     // Another tab may have created a set first: read back what was stored.
-    const stored = await DB.prepare(`SELECT subject_id AS subjectId, items_json AS items FROM daily_sets WHERE user_id = ?1 AND set_date = ?2`).bind(userId, today).all();
+    const stored = await DB.prepare(`SELECT subject_id AS subjectId, items_json AS items FROM daily_sets WHERE user_id = ?1 AND set_date = ?2`).bind(userId, setDate).all();
     for (const r of /** @type {any[]} */ (stored.results)) todaysSets.set(r.subjectId, JSON.parse(r.items));
-    setsByDate.set(today, todaysSets);
+    setsByDate.set(setDate, todaysSets);
   }
 
   // Which questions were answered on which day (any source counts towards a day's set).
@@ -235,7 +249,9 @@ export async function buildDashboard(DB, userId, opts = {}) {
     answeredOn.get(d)?.add(a.questionId);
     if (a.source === 'daily') dailyDays.add(d);
   }
-  const doneToday = answeredOn.get(today) ?? new Set();
+  // A weekly set counts everything answered since Monday.
+  const doneToday = new Set();
+  for (let d = setDate; d <= today; d = addDays(d, 1)) for (const q of answeredOn.get(d) ?? []) doneToday.add(q);
 
   const daily = [...subjects.values()]
     .filter((s) => todaysSets.has(s.id))
@@ -246,11 +262,15 @@ export async function buildDashboard(DB, userId, opts = {}) {
         const topic = topicRows.find((t) => t.id === q.topicId);
         return { questionId: it.q, ref: q.ref, kind: it.k, marks: q.marks, topic: topic?.title ?? null, done: doneToday.has(it.q) };
       });
-      return { subjectId: s.id, subjectCode: s.code, subjectName: s.name, total: list.length, done: list.filter((i) => i.done).length, marks: list.reduce((n, i) => n + i.marks, 0), items: list };
+      return {
+        subjectId: s.id, subjectCode: s.code, subjectName: s.name, period: plan.cadence === 'weekly' ? 'week' : 'day',
+        total: list.length, done: list.filter((i) => i.done).length, marks: list.reduce((n, i) => n + i.marks, 0), items: list,
+      };
     });
 
   // ---- Streak and calendar ----------------------------------------------------------------
-  const streak = streaks(dailyDays, today);
+  const restDay = (/** @type {string} */ d) => isRestDay(plan, d);
+  const streak = streaks(dailyDays, today, restDay);
   const calendar = [];
   for (let i = CALENDAR_DAYS - 1; i >= 0; i--) {
     const d = addDays(today, -i);
@@ -262,7 +282,7 @@ export async function buildDashboard(DB, userId, opts = {}) {
     if (setQs.length && doneN >= setQs.length) level = 'full';
     else if (setQs.length && doneN >= setQs.length / 2) level = 'most';
     else if (dailyDays.has(d) || doneN > 0) level = 'some';
-    calendar.push({ date: d, level, done: doneN, total: setQs.length });
+    calendar.push({ date: d, level, done: doneN, total: setQs.length, ...(restDay(d) ? { rest: true } : {}) });
   }
 
   // ---- Assignments ---------------------------------------------------------------------------
@@ -400,6 +420,8 @@ export async function buildDashboard(DB, userId, opts = {}) {
     homework,
     recent,
     recommended,
+    // The daily-question set-up, for the dashboard's "Set up" prompt and summary.
+    plan: { saved: planSaved, cadence: plan.cadence, perDay: plan.perDay, perWeek: plan.perWeek, days: plan.days, restToday },
   };
 }
 
@@ -420,7 +442,7 @@ export function recommend({ now, homework, daily, subjects }) {
   for (const h of open.filter((h) => h.state !== 'overdue' && h.dueAt != null && h.dueAt <= soon))
     out.push({ kind: 'homework', urgency: 'high', title: `Finish ${h.title}`, detail: `${h.className} · due ${due(h.dueAt)} · ${h.questionCount} questions`, href: `/practice/?assignment=${encodeURIComponent(h.id)}`, cta: h.answered ? 'Continue' : 'Start' });
   for (const d of daily.filter((d) => d.done < d.total))
-    out.push({ kind: 'daily', urgency: 'normal', title: `Today's ${short(d.subjectName)} questions`, detail: `${d.total - d.done} of ${d.total} left · about ${d.marks} marks`, href: `/practice/?mode=daily&subject=${d.subjectCode}`, cta: d.done ? 'Continue' : 'Start' });
+    out.push({ kind: 'daily', urgency: 'normal', title: `${d.period === 'week' ? "This week's" : "Today's"} ${short(d.subjectName)} questions`, detail: `${d.total - d.done} of ${d.total} left · about ${d.marks} marks`, href: `/practice/?mode=daily&subject=${d.subjectCode}`, cta: d.done ? 'Continue' : 'Start' });
   for (const h of open.filter((h) => h.state !== 'overdue' && (h.dueAt == null || h.dueAt > soon)))
     out.push({ kind: 'homework', urgency: 'normal', title: `Get ahead on ${h.title}`, detail: `${h.className}${h.dueAt ? ` · due ${due(h.dueAt)}` : ''}`, href: `/practice/?assignment=${encodeURIComponent(h.id)}`, cta: h.answered ? 'Continue' : 'Start' });
   for (const s of subjects.filter((s) => s.fixDue >= 3))

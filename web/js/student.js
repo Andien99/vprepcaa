@@ -8,6 +8,7 @@ import { renderAccountNav } from './header.js';
 import { mountTeacherDashboard } from './teacher.js';
 import { demoAllowed, demoMe, demoOverview, demoRoster, demoStudentStats } from './demo-teacher.js';
 import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
+import { planLine, restDayText } from './plan-card.js';
 import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
 import { subjectStyle, studyDesign, getCovered, setCovered, coveredCount, coveredFrom, hasCovered, hasOldOnboarding } from './subjects.js';
 
@@ -321,7 +322,8 @@ function renderToday(d) {
   $('today-date').textContent = fmtDay(d.today, { weekday: 'long', day: 'numeric', month: 'long' });
   const s = d.daily.find((/** @type {any} */ x) => x.subjectCode === subject);
   if (!s) {
-    $('today').innerHTML = emptyState('thinking', `<b>No daily questions yet.</b>They appear once your teacher opens a chapter${d.subjects.length ? '' : ' and you have joined a class'}.`);
+    const rest = restDayText(d);
+    $('today').innerHTML = (rest ? emptyState('sleepy', rest) : emptyState('thinking', `<b>No daily questions yet.</b>They appear once your teacher opens a chapter${d.subjects.length ? '' : ' and you have joined a class'}.`)) + planLine(d);
     return;
   }
   const colour = subjectsOf(d).find((x) => x.code === s.subjectCode)?.colour ?? 'var(--green)';
@@ -339,6 +341,7 @@ function renderToday(d) {
       <div class="ring" role="img" aria-label="${s.done} of ${s.total} done">${ringSVG(s.items.map((/** @type {any} */ i) => i.done), colour)}<div class="c"><b>${left}</b><span>left</span></div></div>
       <div><div class="nm">${esc(short(s.subjectName))}</div><div class="muted small">${s.total} questions · about ${s.marks} marks · ${left ? `${s.done} done` : 'all done'}</div></div>
       ${cta}</div>
+${planLine(d)}
     <ul class="qlist">${items}</ul>
     <div class="kinds">${kinds}</div>`;
 }
@@ -769,6 +772,7 @@ async function main() {
         { label: 'Brand-new student (empty states)', href: '/student/?demo=student&state=new' },
         { label: 'Practice set', href: '/practice/?demo=student' },
         { label: 'Homework set', href: '/practice/?demo=student&set=homework' },
+        { label: 'Daily questions set-up', href: '/welcome/daily/?demo=student' },
       ],
     });
     return;

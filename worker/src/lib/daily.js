@@ -123,11 +123,20 @@ const isHard = (/** @type {Question} */ q) => q.difficulty === 'hard' || (q.stat
 
 /**
  * Chooses one subject's daily set.
- * @param {{ questions: Question[], stats: Map<string, QuestionStat>, topics: Map<string, TopicStat>, today: string, seed: string, size?: number, maxMarks?: number }} input
+ * @param {{ questions: Question[], stats: Map<string, QuestionStat>, topics: Map<string, TopicStat>, today: string, seed: string, size?: number, maxMarks?: number,
+ *           mistakes?: boolean, review?: boolean, level?: 'easier' | 'mixed' | 'harder' }} input
  *   questions: the questions this student may see in this subject (open chapters only)
+ *   mistakes / review / level: from the student's set-up (plan.js). Without them, the
+ *   Pixel Practice set: mistakes and spaced review on, one stretch question.
+ *   Bigger sets (a long day or a weekly set) get proportionally more fix, review and
+ *   strengthen questions; at the default 6 the caps are 2 each, as in Pixel Practice.
  * @returns {SetItem[]}
  */
-export function pickDailySet({ questions, stats, topics, today, seed, size = DAILY_SIZE, maxMarks = DAILY_MAX_MARKS }) {
+export function pickDailySet({ questions, stats, topics, today, seed, size = DAILY_SIZE, maxMarks = DAILY_MAX_MARKS, mistakes = true, review = true, level = 'mixed' }) {
+  const fixCap = mistakes ? Math.max(2, Math.round(size / 3)) : 0;
+  const reviewCap = review ? Math.max(2, Math.round(size / 4)) : 0;
+  const weakCap = Math.max(2, Math.round(size / 5));
+  const stretchCap = level === 'easier' ? 0 : level === 'harder' ? Math.max(2, Math.round(size / 4)) : 1;
   const rand = seededRandom(seed);
   const jitter = new Map(questions.map((q) => [q.id, rand()]));
   const pool = questions.filter((q) => q.marks <= maxMarks);
@@ -151,7 +160,7 @@ export function pickDailySet({ questions, stats, topics, today, seed, size = DAI
   pool
     .filter((q) => due(q) && /** @type {QuestionStat} */ (stats.get(q.id)).fix)
     .sort((a, b) => /** @type {QuestionStat} */ (stats.get(a.id)).dueDate.localeCompare(/** @type {QuestionStat} */ (stats.get(b.id)).dueDate) || byJitter(a, b))
-    .slice(0, 2)
+    .slice(0, fixCap)
     .forEach((q) => take(q, 'fix'));
 
   // 2. Retrieval: right last time and due for review; topped up from topics not seen for 14+ days.
@@ -159,13 +168,13 @@ export function pickDailySet({ questions, stats, topics, today, seed, size = DAI
   for (const q of pool
     .filter((q) => due(q) && !(/** @type {QuestionStat} */ (stats.get(q.id)).fix))
     .sort((a, b) => /** @type {QuestionStat} */ (stats.get(a.id)).dueDate.localeCompare(/** @type {QuestionStat} */ (stats.get(b.id)).dueDate) || byJitter(a, b))) {
-    if (retrieval >= 2) break;
+    if (retrieval >= reviewCap) break;
     if (take(q, 'retrieval')) retrieval++;
   }
-  if (retrieval < 2) {
+  if (retrieval < reviewCap) {
     const stale = [...topics].filter(([, t]) => t.attempts > 0 && daysBetween(localDate(t.lastAt), today) >= 14).sort((a, b) => a[1].lastAt - b[1].lastAt);
     for (const [topicId] of stale) {
-      if (retrieval >= 2) break;
+      if (retrieval >= reviewCap) break;
       const q = pool.filter((x) => x.topicId === topicId && !used.has(x.id) && stats.has(x.id)).sort(byJitter)[0];
       if (take(q, 'retrieval')) retrieval++;
     }
@@ -174,32 +183,33 @@ export function pickDailySet({ questions, stats, topics, today, seed, size = DAI
   // 3. Strengthen: the two weakest topics the student has tried, accessible questions first.
   const tried = [...topics].filter(([id, t]) => t.attempts > 0 && t.mastery !== null && pool.some((q) => q.topicId === id));
   const weakest = tried.filter(([, t]) => /** @type {number} */ (t.mastery) < 0.75).sort((a, b) => /** @type {number} */ (a[1].mastery) - /** @type {number} */ (b[1].mastery));
-  for (const [topicId] of weakest.slice(0, 2)) {
+  for (const [topicId] of weakest.slice(0, weakCap)) {
     const candidates = pool
       .filter((q) => q.topicId === topicId && !used.has(q.id) && !isHard(q))
       .sort((a, b) => Number(!unseen(a)) - Number(!unseen(b)) || (b.statePct ?? 50) - (a.statePct ?? 50) || byJitter(a, b));
     take(candidates[0], 'strengthen');
   }
 
-  // 4. Stretch: a hard question in the strongest topic (mastery 0.7+, at least 2 attempts).
+  // 4. Stretch: a hard question in the strongest topics (mastery 0.7+, at least 2 attempts).
+  //    One by default, none for "ease me in", more for "challenge me".
   const strongest = tried.filter(([, t]) => /** @type {number} */ (t.mastery) >= 0.7 && t.attempts >= 2).sort((a, b) => /** @type {number} */ (b[1].mastery) - /** @type {number} */ (a[1].mastery));
+  let stretched = 0;
   for (const [topicId] of strongest) {
+    if (stretched >= stretchCap) break;
     const q = pool.filter((x) => x.topicId === topicId && isHard(x) && unseen(x)).sort(byJitter)[0];
-    if (q) {
-      take(q, 'stretch');
-      break;
-    }
+    if (q && take(q, 'stretch')) stretched++;
   }
 
   // 5. New: unseen questions, one per topic at a time, least-practised topics first,
-  //    easier questions first within a topic.
+  //    easier questions first within a topic (harder first for "challenge me").
   const byTopic = new Map();
   for (const q of pool) {
     if (!unseen(q) || used.has(q.id)) continue;
     if (!byTopic.has(q.topicId)) byTopic.set(q.topicId, []);
     byTopic.get(q.topicId).push(q);
   }
-  for (const list of byTopic.values()) list.sort((/** @type {Question} */ a, /** @type {Question} */ b) => (DIFF_RANK[a.difficulty ?? 'medium'] ?? 1) - (DIFF_RANK[b.difficulty ?? 'medium'] ?? 1) || byJitter(a, b));
+  const dir = level === 'harder' ? -1 : 1;
+  for (const list of byTopic.values()) list.sort((/** @type {Question} */ a, /** @type {Question} */ b) => dir * ((DIFF_RANK[a.difficulty ?? 'medium'] ?? 1) - (DIFF_RANK[b.difficulty ?? 'medium'] ?? 1)) || byJitter(a, b));
   const order = [...byTopic.keys()].sort((a, b) => (topics.get(a)?.attempts ?? 0) - (topics.get(b)?.attempts ?? 0) || (jitter.get(byTopic.get(a)[0].id) ?? 0) - (jitter.get(byTopic.get(b)[0].id) ?? 0));
   while (picked.length < size && order.some((t) => byTopic.get(t).length)) {
     for (const t of order) {
@@ -222,22 +232,27 @@ export function pickDailySet({ questions, stats, topics, today, seed, size = DAI
 
 /**
  * Daily-question streak. A day counts when at least one daily question was answered
- * that day. Today doesn't break the streak until it's over.
+ * that day. Today doesn't break the streak until it's over. Rest days from the student's
+ * set-up (isRest) neither break the streak nor add to it, unless they practised anyway.
  * @param {Set<string>} days local dates with daily practice
  * @param {string} today
+ * @param {(date: string) => boolean} [isRest]
  */
-export function streaks(days, today) {
+export function streaks(days, today, isRest = () => false) {
   let current = 0;
-  let d = days.has(today) ? today : addDays(today, -1);
-  while (days.has(d)) {
-    current++;
+  let d = days.has(today) || isRest(today) ? today : addDays(today, -1);
+  for (let guard = 0; guard < 800; guard++) {
+    if (days.has(d)) current++;
+    else if (!isRest(d)) break;
     d = addDays(d, -1);
   }
   let best = 0;
   let run = 0;
   let prev = '';
   for (const day of [...days].sort()) {
-    run = prev && daysBetween(prev, day) === 1 ? run + 1 : 1;
+    let joined = !!prev && daysBetween(prev, day) >= 1;
+    for (let x = prev ? addDays(prev, 1) : day; joined && x < day; x = addDays(x, 1)) if (!isRest(x)) joined = false;
+    run = joined ? run + 1 : 1;
     best = Math.max(best, run);
     prev = day;
   }

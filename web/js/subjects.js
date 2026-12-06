@@ -144,3 +144,22 @@ export function coveredFrom(/** @type {{ code: string }[]} */ subjects) {
     /* ignore */
   }
 }
+
+// ---- Units and areas of study (study_areas) --------------------------------------------------
+// The question bank's study areas, named the way the VCAA study design does: Unit and AOS.
+// General's areas are Unit 3 (data, recursion) and Unit 4 (matrices, networks); Methods and
+// Specialist are taught as Units 3 & 4 together; Chemistry's codes already say U3A1 etc.
+const GENERAL_AOS = /** @type {Record<string, [number, number]>} */ ({ DATA: [3, 1], RECUR: [3, 2], MATRIX: [4, 1], NETWORK: [4, 2] });
+
+/** { unit: 'Unit 3' | 'Units 3 & 4' | 'Other', aos: 'AOS 1' | '', title } for a study area. */
+export function areaLabel(/** @type {string} */ subjectCode, /** @type {{ code: string, name: string }} */ area) {
+  const code = area.code.toUpperCase();
+  const title = area.name.replace(/^U\d\s*/i, '').replace(/^AoS\s*\d+\s*/i, '').replace(/\s+and\s+/g, ' & ').replace(/^./, (c) => c.toUpperCase());
+  const g = subjectKind(subjectCode) === 0 ? GENERAL_AOS[code] : null;
+  if (g) return { unit: `Unit ${g[0]}`, aos: `AOS ${g[1]}`, title };
+  let m = code.match(/^U(\d)A(\d)$/);
+  if (m) return { unit: `Unit ${m[1]}`, aos: `AOS ${m[2]}`, title };
+  m = code.match(/^AOS(\d)$/);
+  if (m) return { unit: 'Units 3 & 4', aos: `AOS ${m[1]}`, title };
+  return { unit: 'Other', aos: '', title };
+}
