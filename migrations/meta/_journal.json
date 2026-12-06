@@ -85,6 +85,13 @@
       "when": 1796440000000,
       "tag": "0011_option_split",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796540000000,
+      "tag": "0013_study_plans",
+      "breakpoints": true
     }
   ]
 }

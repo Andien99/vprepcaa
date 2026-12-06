@@ -5,6 +5,8 @@ import { getDb, schema } from '../../db/client.js';
 import { normaliseCode, findClassByCode, enrolStudent, listMyClasses, createClass } from '../../lib/classes.js';
 import { makeJoinCookie, clearJoinCookie, readJoinCode } from '../../lib/join-cookie.js';
 import { buildDashboard } from '../../lib/dashboard.js';
+import { planPage, savePlan, PlanError } from '../../lib/plan.js';
+import { localDate } from '../../lib/daily.js';
 import { buildClassOverview, buildStudentStats } from '../../lib/teacher.js';
 import { listHomework, getHomework, createHomework, updateHomework, removeHomework } from '../../lib/homework.js';
 import { buildSession, questionAccess, getSolution, recordAttempt, submitHomework, similarQuestion, PracticeError } from '../../lib/practice.js';
@@ -90,6 +92,27 @@ v1.get('/dashboard', requireUser, async (c) => {
   if (c.var.user.role !== 'student') return c.json({ error: 'students_only' }, 403);
   c.header('Cache-Control', 'no-store');
   return c.json(await buildDashboard(c.env.DB, c.var.user.id));
+});
+
+/**
+ * The daily-question set-up (/welcome/daily/): how many questions, daily or weekly, which
+ * days, mistakes and spaced review, difficulty, and Units / areas of study per subject.
+ * GET also lists the student's subjects with their areas of study. Students only.
+ */
+v1.get('/me/study-plan', requireUser, async (c) => {
+  if (c.var.user.role !== 'student') return c.json({ error: 'students_only' }, 403);
+  c.header('Cache-Control', 'no-store');
+  return c.json(await planPage(c.env.DB, c.var.user.id));
+});
+v1.put('/me/study-plan', sameOriginEarly, requireUser, async (c) => {
+  if (c.var.user.role !== 'student') return c.json({ error: 'students_only' }, 403);
+  c.header('Cache-Control', 'no-store');
+  try {
+    return c.json(await savePlan(c.env.DB, c.var.user.id, await c.req.json().catch(() => ({})), { today: localDate(Date.now()) }));
+  } catch (e) {
+    if (e instanceof PlanError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
+    throw e;
+  }
 });
 
 // ---- Practice --------------------------------------------------------------------
