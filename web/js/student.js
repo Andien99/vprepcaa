@@ -67,13 +67,19 @@ const KIND_HINT = /** @type {Record<string, string>} */ ({
   new: "One you haven't tried yet",
 });
 
-/** Pixel-art flame (8 x 10), drawn in rects so it stays crisp. */
+/** Streak flame: a smooth vector drawing (outer red-orange, middle orange, yellow core), sharp at any size. */
 function flameSVG() {
-  const rows = ['...X....', '...XX...', '..XXX.X.', '.XXOXXX.', '.XOOOXX.', 'XXOYOOXX', 'XOYYYOXX', 'XOYYYYOX', 'XOOYYOOX', '.XXXXXX.'];
-  const fill = /** @type {Record<string, string>} */ ({ X: '#B4372C', O: '#E07A1F', Y: '#F5C842' });
-  let r = '';
-  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (fill[ch]) r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill[ch]}"/>`; }));
-  return `<svg viewBox="0 0 8 10" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+  return `<svg viewBox="0 0 60 72" aria-hidden="true">
+    <defs>
+      <linearGradient id="fl-o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3d"/><stop offset="1" stop-color="#d8342a"/></linearGradient>
+      <linearGradient id="fl-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb03a"/><stop offset="1" stop-color="#f2711c"/></linearGradient>
+      <linearGradient id="fl-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset="1" stop-color="#ffd23f"/></linearGradient>
+    </defs>
+    <path fill="url(#fl-o)" d="M29 2c2 9 9 14 14 21 3-3 4-7 4-11 7 7 11 17 11 27 0 17-12 31-28 31S2 56 2 40c0-9 4-16 10-22 0 5 2 9 5 11 1-11 5-20 12-27z"/>
+    <path fill="url(#fl-m)" d="M30 22c1 7 7 11 10 17 2-2 3-4 3-7 4 5 6 10 6 16 0 11-8 20-19 20s-19-9-19-20c0-6 3-11 7-15 0 3 1 6 3 8 1-8 4-14 9-19z"/>
+    <path fill="url(#fl-c)" d="M30 40c1 5 5 8 7 12 1 2 2 4 2 7 0 6-4 10-9 10s-9-4-9-10c0-4 2-7 4-9 0 2 1 3 2 4 0-5 1-10 3-14z"/>
+    <ellipse cx="23" cy="34" rx="2.4" ry="5" fill="#fff" opacity=".28" transform="rotate(-18 23 34)"/>
+  </svg>`;
 }
 
 /** Segmented ring: one arc per item, green when done (as in Pixel Practice). */

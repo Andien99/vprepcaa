@@ -481,3 +481,65 @@ export async function submitHomework(DB, user, assignmentId, now = Date.now()) {
   return { status: allMc ? 'marked' : 'submitted', late: !!late };
 }
 
+
+// ---- Similar questions ---------------------------------------------------------------------
+
+/**
+ * Another question like this one, for "Try a similar question" on the set summary. Chosen
+ * from the questions the student can practise in the same subject, scored on how the bank
+ * classifies them: same primary question type, then any shared question type, same topic,
+ * shared study design area, same format. Ties go to ones not yet answered with full marks,
+ * then at random. Skips the question itself and the ids in `exclude` (the rest of the set).
+ * @param {D1Database} DB
+ * @param {User} user
+ * @param {string} questionId
+ * @param {string[]} exclude
+ */
+export async function similarQuestion(DB, user, questionId, exclude = [], now = Date.now()) {
+  if (user.role !== 'student') fail(403, 'students_only');
+  const acc = await questionAccess(DB, user, questionId, now);
+  if (!acc?.canSee) fail(404, 'not_found');
+  const base = /** @type {any} */ (acc).q;
+  const [openQs, typeRes, areaRes, bestRes] = await DB.batch([
+    DB.prepare(
+      `SELECT ${QUESTION_COLS} ${QUESTION_FROM}
+         JOIN v_student_chapter_access v ON v.chapter_id = t.chapter_id AND v.student_id = ?1 AND v.can_access = 1
+        WHERE q.subject_id = ?2 AND q.is_active = 1 AND q.in_study_design = 1
+          AND (q.school_id IS NULL OR q.school_id IN (SELECT school_id FROM school_members WHERE user_id = ?1))`,
+    ).bind(user.id, base.subjectId),
+    DB.prepare(`SELECT x.question_id AS q, x.question_type_id AS t FROM question_type_tags x JOIN questions q ON q.id = x.question_id WHERE q.subject_id = ?1`).bind(base.subjectId),
+    DB.prepare(`SELECT x.question_id AS q, x.study_area_id AS a FROM question_area_tags x JOIN questions q ON q.id = x.question_id WHERE q.subject_id = ?1`).bind(base.subjectId),
+    DB.prepare(`SELECT a.question_id AS q, max(a.marks_awarded) AS best, max(a.marks_available) AS marks FROM question_attempts a JOIN questions q ON q.id = a.question_id WHERE a.user_id = ?1 AND q.subject_id = ?2 GROUP BY a.question_id`).bind(user.id, base.subjectId),
+  ]);
+  const group = (/** @type {any[]} */ rows, /** @type {string} */ k) => {
+    /** @type {Map<string, Set<string>>} */ const m = new Map();
+    for (const r of rows) (m.get(r.q) ?? m.set(r.q, new Set()).get(r.q))?.add(r[k]);
+    return m;
+  };
+  const types = group(typeRes.results, 't');
+  const areas = group(areaRes.results, 'a');
+  const best = new Map(/** @type {any[]} */ (bestRes.results).map((r) => [r.q, r]));
+  const skip = new Set([questionId, ...exclude]);
+  const myTypes = types.get(questionId) ?? new Set();
+  const myAreas = areas.get(questionId) ?? new Set();
+  const shares = (/** @type {Set<string> | undefined} */ a, /** @type {Set<string>} */ b) => !!a && [...a].some((x) => b.has(x));
+  const scored = /** @type {any[]} */ (openQs.results)
+    .filter((q) => !skip.has(q.id))
+    .map((q) => {
+      let score = 0;
+      if (base.typeId && q.typeId === base.typeId) score += 8;
+      else if (shares(types.get(q.id), myTypes)) score += 4;
+      if (base.topicId && q.topicId === base.topicId) score += 3;
+      if (shares(areas.get(q.id), myAreas)) score += 2;
+      if (q.format === base.format) score += 1;
+      const b = best.get(q.id);
+      const mastered = b && b.best >= b.marks ? 1 : 0;
+      return { q, score, mastered, r: Math.random() };
+    })
+    .filter((x) => x.score >= 2) // something in common beyond the format
+    .sort((a, b) => b.score - a.score || a.mastered - b.mastered || a.r - b.r);
+  const pick = scored[0];
+  if (!pick) return { item: null };
+  const b = best.get(pick.q.id);
+  return { item: { ...questionView(pick.q), kind: 'similar', done: false, last: b ? { marks: b.best, of: b.marks } : null, similarTo: questionId } };
+}
