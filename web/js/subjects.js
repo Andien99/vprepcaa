@@ -1,5 +1,5 @@
-// Subjects shared by the student pages: each subject's colour (the site's system colours:
-// General blue, Methods petrol, Chemistry amber; the onboarding's colours for the rest),
+// Subjects shared by the student pages: each subject's colour (General Wattle blue,
+// Methods petrol, Chemistry amber, and so on; students can choose their own),
 // its Units 3&4 study design (areas of study and their dot points, as in the Wattle
 // onboarding at /welcome/buddy/), and what the student has said their class has covered.
 
@@ -10,21 +10,56 @@ export function subjectKind(/** @type {string} */ code) {
     : c.startsWith('FOUND') || c.startsWith('FM') ? 3 : c.startsWith('CHEM') ? 4 : c.startsWith('PHYS') ? 5 : -1;
 }
 
-/** Colour, pale tint and short name for each kind of subject. */
+/** Default colour and short name for each kind of subject. The colour themes the whole
+ *  dashboard (header, hero, buttons) when that subject is picked, so each is deep enough
+ *  for white text. Students can pick their own (setTheme). */
 const KINDS = [
-  { colour: '#2b5cc8', soft: '#e6eefc', short: 'General' },
-  { colour: '#0f766e', soft: '#e1f0ee', short: 'Methods' },
-  { colour: '#7a6cf0', soft: '#eeecfd', short: 'Specialist' },
-  { colour: '#22a699', soft: '#e1f4f2', short: 'Foundation' },
-  { colour: '#d9a12a', soft: '#fbf0dc', short: 'Chemistry' },
-  { colour: '#f07b3f', soft: '#fdebe1', short: 'Physics' },
+  { colour: '#1570ff', short: 'General' },
+  { colour: '#0f766e', short: 'Methods' },
+  { colour: '#6a5ae0', short: 'Specialist' },
+  { colour: '#138f83', short: 'Foundation' },
+  { colour: '#b8730d', short: 'Chemistry' },
+  { colour: '#d4571f', short: 'Physics' },
 ];
-const OTHER = { colour: '#1570ff', soft: '#e3eeff', short: '' };
+const OTHER = '#1570ff';
 
-/** @returns {{ colour: string, soft: string, short: string }} */
+/** Colours offered in the theme picker. */
+export const THEME_SWATCHES = ['#1570ff', '#0f766e', '#6a5ae0', '#138f83', '#b8730d', '#d4571f', '#d63a6a', '#2e7d32', '#0b7fab', '#8e44ad', '#c0392b', '#37474f'];
+
+/** hex colour mixed with white (t > 0) or black (t < 0), t in -1..1. */
+export function shade(/** @type {string} */ hex, /** @type {number} */ t) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(t >= 0 ? c + (255 - c) * t : c * (1 + t)));
+  return `#${ch.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+const THEME_KEY = 'vprepcaa.themes';
+/** @returns {Record<string, string>} the student's own colours, by subject code */
+export function getThemes() {
+  try {
+    return JSON.parse(localStorage.getItem(THEME_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+/** Saves a colour for one subject; null goes back to the default. */
+export function setTheme(/** @type {string} */ code, /** @type {string | null} */ hex) {
+  const all = getThemes();
+  if (hex && /^#[0-9a-f]{6}$/i.test(hex)) all[code] = hex.toLowerCase();
+  else delete all[code];
+  try {
+    localStorage.setItem(THEME_KEY, JSON.stringify(all));
+  } catch {
+    /* private mode */
+  }
+}
+export const defaultColour = (/** @type {string} */ code) => KINDS[subjectKind(code)]?.colour ?? OTHER;
+
+/** @returns {{ colour: string, soft: string, short: string, custom: boolean }} */
 export function subjectStyle(/** @type {string} */ code, /** @type {string} */ name = '') {
-  const k = KINDS[subjectKind(code)] ?? { ...OTHER, short: name.replace(/ Units 3&4$/, '') };
-  return k;
+  const own = getThemes()[code];
+  const colour = own ?? defaultColour(code);
+  return { colour, soft: shade(colour, 0.88), short: KINDS[subjectKind(code)]?.short ?? name.replace(/ Units 3&4$/, ''), custom: !!own };
 }
 
 /** Units 3&4 study designs (VCAA: Maths 2023-2027, Chemistry and Physics 2024-2027). Same lists as the onboarding. */

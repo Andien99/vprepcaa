@@ -223,7 +223,7 @@ export function mountTeacherDashboard(opts) {
     const t = (state.data?.topics ?? []).filter((/** @type {any} */ x) => x.answers >= 2).slice(0, 5);
     $('td-topics').innerHTML = t.length
       ? `<ul class="td-topics">${t
-          .map((/** @type {any} */ x) => `<li><div class="t"><span>${x.code ? `<span class="faint">${esc(x.code)}</span> ` : ''}${esc(x.title)}</span><b class="num">${x.pct}%</b></div>
+          .map((/** @type {any} */ x) => `<li><div class="t"><span>${esc(x.title)}</span><b class="num">${x.pct}%</b></div>
             <span class="bar ${x.pct < 50 ? 'low' : x.pct < 75 ? 'mid' : ''}"><i style="width:${x.pct}%"></i></span>
             <div class="m">${x.students} student${x.students === 1 ? '' : 's'} · ${x.answers} answers${x.chapter ? ` · ${esc(x.chapter)}` : ''}</div></li>`)
           .join('')}</ul>`

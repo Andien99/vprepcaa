@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1570ff">
 <title>My dashboard | vprepcaa</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:ital,wght@0,400;0,700;1,400&family=Instrument+Serif&family=JetBrains+Mono:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/dashboard.css">
 <link rel="stylesheet" href="/css/welcome.css">
@@ -68,7 +69,7 @@
 
     <div class="a-mid stackcol">
       <section class="card panel" aria-labelledby="h-streak">
-        <div class="card-h"><h2 id="h-streak">Daily streak</h2><span class="muted small">Last 5 weeks</span></div>
+        <div class="card-h"><h2 id="h-streak">Daily streak</h2></div>
         <div id="streak"></div>
       </section>
       <section class="card panel grow" aria-labelledby="h-recent">
@@ -78,11 +79,20 @@
     </div>
 
     <section class="a-right card panel" aria-labelledby="h-prog">
-      <div class="card-h"><h2 id="h-prog">Progress and chapters</h2><button type="button" class="btn btn-secondary btn-small" id="cover-open" hidden>Update what we've covered</button></div>
+      <div class="card-h"><h2 id="h-prog">Progress by area of study</h2><button type="button" class="btn btn-secondary btn-small" id="cover-open" hidden>Update what we've covered</button></div>
       <div id="prog-head"></div>
       <div id="chapters" class="body"></div>
     </section>
   </div>
+
+  <!-- Subject colours: each subject's colour themes the dashboard; students can pick their own. -->
+  <dialog id="theme-dialog" class="sheet-dialog theme-dialog" aria-labelledby="theme-h">
+    <div class="theme-card">
+      <div class="cover-top"><div><h2 id="theme-h">Subject colours</h2><p class="muted small">The dashboard takes the colour of the subject you pick. Choose any colour you like for each one.</p></div>
+        <button type="button" class="x" id="theme-close" aria-label="Close">×</button></div>
+      <div id="theme-list" class="theme-list"></div>
+    </div>
+  </dialog>
 
   <!-- "What we've covered": the onboarding's study design checklist, for one subject. -->
   <dialog id="cover-dialog" class="sheet-dialog cover-dialog" aria-labelledby="cover-h">
