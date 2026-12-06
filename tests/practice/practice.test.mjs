@@ -167,6 +167,19 @@ try {
   ok('locked question in open homework: image visible', (await call('GET', '/api/v1/questions/q_gen_04/image', lena)).status === 200);
   ok('...but not answerable as practice', (await attempt(lena, { questionId: 'q_gen_04', selectedOption: 'D' })).status === 403);
 
+  // "Try a similar question": same question type first, never itself, an excluded or a locked one.
+  await db.batch([
+    db.prepare(`INSERT INTO question_types (id, subject_id, name) VALUES ('qty_median', 'sub_gen34', 'Median and quartiles')`),
+    db.prepare(`INSERT INTO question_type_tags (question_id, question_type_id, is_primary) VALUES ('q_gen_01', 'qty_median', 1), ('q_gen_09', 'qty_median', 1), ('q_gen_04', 'qty_median', 1)`),
+  ]);
+  const sim = await call('GET', '/api/v1/questions/q_gen_01/similar', lena);
+  ok('similar: same question type comes first', sim.status === 200 && sim.data.item?.id === 'q_gen_09' && sim.data.item.kind === 'similar', JSON.stringify(sim.data?.item?.id));
+  ok('similar: no answer key', !JSON.stringify(sim.data).includes('correctOption'));
+  const sim2 = await call('GET', '/api/v1/questions/q_gen_01/similar?exclude=q_gen_09', lena);
+  ok('similar: skips excluded and locked questions', sim2.status === 200 && !['q_gen_01', 'q_gen_09', 'q_gen_04'].includes(sim2.data.item?.id), JSON.stringify(sim2.data?.item?.id));
+  ok('similar: teachers are refused', (await call('GET', '/api/v1/questions/q_gen_01/similar', teacher)).status === 403);
+  ok('similar: unknown question -> 404', (await call('GET', '/api/v1/questions/nope/similar', lena)).status === 404);
+
   // Dashboard sees the new answers
   const dash = await call('GET', '/api/v1/dashboard', lena);
   ok('dashboard shows homework as submitted', dash.data.homework.find((h) => h.id === 'asg_03').state === 'submitted');

@@ -14,7 +14,7 @@ import { nudge, closeNudge, emptyState, reactionHTML, reactionFor, mountDemoPane
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const esc = (/** @type {unknown} */ s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TZ = 'Australia/Melbourne';
-const KIND = /** @type {Record<string, string>} */ ({ fix: 'Fix', retrieval: 'Retrieval', strengthen: 'Strengthen', stretch: 'Stretch', new: 'New' });
+const KIND = /** @type {Record<string, string>} */ ({ fix: 'Fix', retrieval: 'Retrieval', strengthen: 'Strengthen', stretch: 'Stretch', new: 'New', similar: 'Similar' });
 const params = new URLSearchParams(location.search);
 const DASH = DEMO_STUDENT ? '/student/?demo=student' : '/student/';
 
@@ -465,7 +465,7 @@ function elapsedSeconds(/** @type {any} */ s) {
 
 async function postAttempt(/** @type {any} */ it, /** @type {any} */ s, /** @type {any} */ extra) {
   s.saving = true;
-  const body = { questionId: it.id, mode: S.mode, assignmentId: S.assignment?.id ?? null, solutionViewed: !!s.solViewed, durationSeconds: elapsedSeconds(s), ...extra };
+  const body = { questionId: it.id, mode: it.kind === 'similar' && S.mode !== 'assignment' ? 'mixed' : S.mode, assignmentId: S.assignment?.id ?? null, solutionViewed: !!s.solViewed, durationSeconds: elapsedSeconds(s), ...extra };
   const { status, data } = await api('/api/v1/attempts', { method: 'POST', body: JSON.stringify(body) });
   s.saving = false;
   if (status !== 200) {
@@ -616,22 +616,122 @@ function showSummary() {
   const heading = pct >= 80 ? `${esc(short(S.subject?.name ?? 'Set'))} done for today` : pct >= 50 ? 'Set finished' : 'You got through it';
   $('qcard').className = 'card hero-done fade';
   $('qcard').innerHTML = `<small>${esc(today)}</small><h2>${heading}</h2>
-    <div class="score"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * pct) / 100} ${C}"/></svg><div class="c"><b>${of ? got : '–'}</b><span>of ${of} marks</span></div></div>
+    <div class="score"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * pct) / 100} ${C}"/></svg><div class="c" aria-label="${got} of ${of} marks"><b>${of ? got : '–'}<small>/${of}</small></b><span>marks</span></div></div>
       <p>${react.line}</p></div>
     <div class="dtiles"><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b><span>time</span></div><div><b>${done.length}/${S.items.length}</b><span>answered</span></div><div><b>${back}</b><span>back to fix</span></div></div>
     <div class="hero-wattle">${reactionHTML(react.mood, '')}</div>`;
-  const rows = S.items.map((/** @type {any} */ it, /** @type {number} */ i) => {
-    const s = state(it.id);
-    const status = statusOf(it);
-    const res = s.result && !s.result.hidden ? `${s.result.marksAwarded} / ${s.result.marksAvailable}` : it.done && it.last ? `${it.last.marks} / ${it.last.of}` : '–';
-    const cls = status === 'full' ? 'ok' : status === 'part' ? 'pa' : status === 'zero' ? 'no' : 'sk';
-    const word = status === 'full' ? 'Full marks' : status === 'part' ? 'Part marks' : status === 'zero' ? 'Not yet' : 'Skipped';
-    return `<div class="qr"><span class="qn ${cls}">${i + 1}</span><span><span class="t">${esc(it.topic ?? it.ref)}</span><span class="m">${esc(it.ref)} · ${it.format === 'multiple_choice' ? 'Multiple choice' : 'Written'} · ${word}</span></span><span class="sc">${res}</span><button type="button" class="btn ghost sm" data-i="${i}">${status === 'full' ? 'Review' : status ? 'Try again' : 'Answer'}</button></div>`;
-  });
-  $('abody').innerHTML = `<div class="panel rev fade"><h3>Your answers</h3><p class="small" style="margin:0 0 6px">Anything short of full marks comes back in a later set.</p>${rows.join('')}</div>`;
-  $('abody').querySelectorAll('[data-i]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
+  renderReview();
   $('abar').innerHTML = `<a class="btn ghost" href="${DASH}">Back to dashboard</a><span class="sp"></span>${S.mode !== 'fix' && S.subject && back ? `<a class="btn go" href="/practice/?mode=fix&amp;subject=${encodeURIComponent(S.subject.code)}${DEMO_STUDENT ? '&amp;demo=student' : ''}">Fix mistakes${ICON.arrow}</a>` : `<a class="btn go" href="${DASH}">Done${ICON.arrow}</a>`}`;
   renderSetbar();
+}
+
+// ---- Set summary: "Your answers" -------------------------------------------------------------
+// Each row opens a drop-down with the question again and its solution, then Try again,
+// Try a similar question (same question type / topic / study area) and the bound reference.
+
+/** Which summary rows are open (question ids), kept while the summary re-renders. */
+const openRows = new Set();
+const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+const SIMILAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7"/></svg>';
+
+function reviewRow(/** @type {any} */ it, /** @type {number} */ i) {
+  const s = state(it.id);
+  const status = statusOf(it);
+  const res = s.result && !s.result.hidden ? `${s.result.marksAwarded} / ${s.result.marksAvailable}` : it.done && it.last ? `${it.last.marks} / ${it.last.of}` : '–';
+  const cls = status === 'full' ? 'ok' : status === 'part' ? 'pa' : status === 'zero' ? 'no' : 'sk';
+  const word = status === 'full' ? 'Full marks' : status === 'part' ? 'Part marks' : status === 'zero' ? 'Not yet' : 'Skipped';
+  const open = openRows.has(it.id);
+  const inRef = REFS.ids.has(it.id);
+  const ref = REFS.allowed
+    ? `<button type="button" class="refbtn icon ${inRef ? 'on' : ''}" data-ref="${i}" title="${inRef ? 'In your bound reference (open it)' : 'Add to bound reference'}" aria-label="${inRef ? `Question ${i + 1} is in your bound reference` : `Add question ${i + 1} to bound reference`}">${inRef ? TICK : BOOK}</button>`
+    : '';
+  const sim = it.kind === 'similar' ? ' <span class="tg similar">Similar</span>' : '';
+  return `<div class="qr ${open ? 'open' : ''}" data-row="${i}">
+    <span class="qn ${cls}">${i + 1}</span>
+    <span><span class="t">${esc(it.topic ?? it.ref)}${sim}</span><span class="m">${esc(it.ref)} · ${it.format === 'multiple_choice' ? 'Multiple choice' : 'Written'} · ${word}</span></span>
+    <span class="sc">${res}</span>
+    <span class="qa">${ref}<button type="button" class="btn ghost sm more" data-open="${i}" aria-expanded="${open}" aria-controls="qd-${i}">${status ? 'Review' : 'Answer'}${CHEV}</button></span>
+    ${open ? `<div class="qd" id="qd-${i}">${reviewDetail(it, i)}</div>` : ''}
+  </div>`;
+}
+
+/** The drop-down: the question, what the student chose, the solution, and what to do next. */
+function reviewDetail(/** @type {any} */ it, /** @type {number} */ i) {
+  const s = state(it.id);
+  const status = statusOf(it);
+  const mc = it.format === 'multiple_choice';
+  const img = it.image ? `<div class="qd-img"><img src="${esc(it.image)}" alt="Question ${esc(it.ref)}" loading="lazy"></div>` : '<p class="muted small">No image for this question yet.</p>';
+  const correct = s.result?.correctOption ?? s.solution?.correctOption;
+  const pick = mc && s.selected && s.result ? `<p class="qd-pick">You chose <b>${esc(s.selected)}</b>${correct ? `${s.selected === correct ? ', the right answer.' : `. The answer is <b>${esc(correct)}</b>.`}` : '.'}</p>` : '';
+  let sol = '';
+  if (!it.hasSolution) sol = '<p class="muted small">No worked solution for this question yet.</p>';
+  else if (!status && !s.solViewed) sol = `<button type="button" class="cb" data-peek="${i}">${ICON.eye}Show solution</button><span class="small muted"> Answers given after looking count less towards mastery.</span>`;
+  else if (s.solution || s.solError) sol = `<div class="sol qd-sol"><h3>Worked solution</h3>${solutionHTMLFor(it, s)}</div>`;
+  else sol = '<p class="muted small">Loading the solution…</p>';
+  return `${img}${pick}${sol}
+    <div class="qd-acts">
+      <button type="button" class="btn go sm" data-retry="${i}">${status ? 'Try again' : 'Answer it'}</button>
+      <button type="button" class="btn ghost sm" data-similar="${i}">${SIMILAR}Try a similar question</button>
+    </div>`;
+}
+
+function renderReview() {
+  const body = $('abody');
+  const keep = body.querySelector('.rev') ? body.scrollTop : 0;
+  body.innerHTML = `<div class="panel rev fade"><h3>Your answers</h3><p class="small" style="margin:0 0 6px">Anything short of full marks comes back in a later set. Open a question to see it again with its solution.</p>${S.items.map(reviewRow).join('')}</div>`;
+  body.scrollTop = keep;
+  body.dataset.q = '';
+  const num = (/** @type {HTMLElement} */ b, /** @type {string} */ k) => Number(b.dataset[k]);
+  body.querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => toggleRow(num(b, 'open'))));
+  body.querySelectorAll('[data-ref]').forEach((/** @type {HTMLButtonElement} */ b) => b.addEventListener('click', () => addToReference(S.items[num(b, 'ref')], b)));
+  body.querySelectorAll('[data-retry]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => tryAgain(num(b, 'retry'))));
+  body.querySelectorAll('[data-similar]').forEach((/** @type {HTMLButtonElement} */ b) => b.addEventListener('click', () => trySimilar(num(b, 'similar'), b)));
+  body.querySelectorAll('[data-peek]').forEach((/** @type {HTMLElement} */ b) =>
+    b.addEventListener('click', async () => {
+      const it = S.items[num(b, 'peek')];
+      state(it.id).solViewed = true;
+      await loadSolution(it);
+      renderReview();
+    }),
+  );
+  body.querySelectorAll('.qd-sol').forEach((/** @type {HTMLElement} */ box) => {
+    const it = S.items[Number(/** @type {HTMLElement} */ (box.closest('[data-row]')).dataset.row)];
+    const sol = state(it.id).solution;
+    if (sol) wireSolutionTabs(box, sol);
+  });
+  typeset(body);
+}
+
+async function toggleRow(/** @type {number} */ i) {
+  const it = S.items[i];
+  if (openRows.has(it.id)) openRows.delete(it.id);
+  else {
+    openRows.add(it.id);
+    const s = state(it.id);
+    if (it.hasSolution && (statusOf(it) || s.solViewed) && !s.solution && !s.solError) loadSolution(it).then(() => finished && renderReview());
+  }
+  renderReview();
+  if (openRows.has(it.id)) document.querySelector(`[data-row="${i}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/** Back to the question with a clean slate, as the Try again button there does. */
+function tryAgain(/** @type {number} */ i) {
+  const s = state(S.items[i].id);
+  if (statusOf(S.items[i])) Object.assign(s, { result: undefined, selected: undefined, marking: false, partMarks: undefined, solViewed: false });
+  go(i);
+}
+
+/** Adds a question like this one (by question type, topic, study area) to the set and opens it. */
+async function trySimilar(/** @type {number} */ i, /** @type {HTMLButtonElement} */ btn) {
+  const it = S.items[i];
+  btn.disabled = true;
+  const exclude = S.items.map((/** @type {any} */ x) => x.id).join(',');
+  const { status, data } = await api(`/api/v1/questions/${encodeURIComponent(it.id)}/similar?exclude=${encodeURIComponent(exclude)}`);
+  btn.disabled = false;
+  if (status !== 200) return toast('Could not find a similar question. Check your connection and try again.', false);
+  if (!data.item) return toast("There isn't another question like this one open for you yet.", false);
+  S.items.push(data.item);
+  go(S.items.length - 1);
 }
 
 function confirmHandIn() {
@@ -677,13 +777,12 @@ async function loadRefs() {
 
 const refUrl = (/** @type {string | undefined} */ itemId) => `/reference/?subject=${encodeURIComponent(S.subject.code)}${itemId ? `&item=${encodeURIComponent(itemId)}` : ''}`;
 
-async function addToReference(/** @type {any} */ it) {
+async function addToReference(/** @type {any} */ it, /** @type {HTMLButtonElement | null} */ btn = $('addref')) {
   const have = REFS.ids.get(it.id);
   if (have) {
     location.href = refUrl(have);
     return;
   }
-  const btn = $('addref');
   if (btn) btn.disabled = true;
   const { status, data } = await api('/api/v1/reference/items', { method: 'POST', body: JSON.stringify({ questionId: it.id }) });
   if (status !== 200) {
@@ -691,7 +790,8 @@ async function addToReference(/** @type {any} */ it) {
     return toast(data.error === 'not_allowed_for_subject' ? "This subject's exams don't allow a bound reference." : 'Could not add it. Check your connection and try again.', false);
   }
   REFS.ids.set(it.id, data.item.id);
-  if (S.items[idx] === it) {
+  if (finished) renderReview();
+  else if (S.items[idx] === it) {
     if (pad) state(it.id).ink = pad.value;
     renderQuestion();
   }

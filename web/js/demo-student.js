@@ -136,12 +136,41 @@ const Q = [
       { label: 'b', marks: 1, solution: 'B1 = 11 660, B2 = 1.005 × 11 660 − 400 = **$11 318.30**', notes: '', avg: 0.5, zeroPct: 47 },
     ] },
 ];
+/** Extra made-up questions that "Try a similar question" can bring in, matched on topic. */
+const EXTRA = [
+  { id: 'dq6', ref: 'DEMO Q6', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'D', split: { A: 7, B: 12, C: 15, D: 61, E: 5 }, topic: 'The normal distribution', difficulty: 'medium', statePct: 61,
+    text: ['Reaction times are normally distributed with mean 250 ms and', 'standard deviation 20 ms. The percentage of times between', '230 ms and 290 ms is closest to'], opts: ['A 47.5%', 'B 68%', 'C 34%', 'D 81.5%', 'E 95%'],
+    sol: '230 is 1 sd below the mean (34%) and 290 is 2 sd above (47.5%). Together **81.5%**. Answer **D**.' },
+  { id: 'dq7', ref: 'DEMO Q7', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'A', split: { A: 70, B: 10, C: 9, D: 8, E: 3 }, topic: 'Displaying and describing distributions', difficulty: 'easy', statePct: 70,
+    text: ['The ages of 8 people are:', '15, 17, 18, 20, 21, 24, 26, 39', 'The range of the ages is'], opts: ['A 24', 'B 20.5', 'C 21', 'D 39', 'E 15'],
+    sol: 'Range = largest − smallest = 39 − 15 = **24**. Answer **A**.' },
+  { id: 'dq8', ref: 'DEMO Q8', marks: 1, format: 'multiple_choice', options: ['A', 'B', 'C', 'D', 'E'], correct: 'C', split: { A: 14, B: 21, C: 52, D: 9, E: 4 }, topic: 'Recurrence relations', difficulty: 'medium', statePct: 52,
+    text: ['A recurrence relation is  P0 = 50,  Pn+1 = 2 Pn − 30.', 'The value of P3 is'], opts: ['A 70', 'B 110', 'C 170', 'D 190', 'E 310'],
+    sol: 'P1 = 70, P2 = 110, P3 = 2 × 110 − 30 = **170**. Answer **C**.' },
+  { id: 'dq9', ref: 'DEMO Q9', marks: 2, format: 'extended_response', options: null, topic: 'Least squares regression', difficulty: 'medium', statePct: 44,
+    text: ['The least squares line for predicting a car\'s value ($) from its', 'age (years) is  value = 31 000 − 2400 × age.', '', 'a. Interpret the intercept.  (1 mark)', 'b. Predict the value of a 5-year-old car.  (1 mark)'],
+    parts: [
+      { label: 'a', marks: 1, solution: 'A new car (age 0) is predicted to be worth **$31 000**.', notes: 'Give the context: age 0, value in dollars.', avg: 0.6, zeroPct: 40 },
+      { label: 'b', marks: 1, solution: '31 000 − 2400 × 5 = **$19 000**', notes: '', avg: 0.8, zeroPct: 18 },
+    ] },
+  { id: 'dq10', ref: 'DEMO Q10', marks: 2, format: 'extended_response', options: null, topic: 'Reducing balance loans', difficulty: 'medium', statePct: 38,
+    text: ['Ali borrows $8000 at 4.8% per annum, compounding monthly,', 'and repays $300 at the end of each month.', '', 'a. Find the monthly interest rate.  (1 mark)', 'b. Find the balance after 1 month.  (1 mark)'],
+    parts: [
+      { label: 'a', marks: 1, solution: '4.8 ÷ 12 = **0.4%** per month', notes: '', avg: 0.8, zeroPct: 15 },
+      { label: 'b', marks: 1, solution: '1.004 × 8000 − 300 = **$7732**', notes: '', avg: 0.6, zeroPct: 35 },
+    ] },
+];
+const ALL = [...Q, ...EXTRA];
+/** Question view, the shape the worker sends. */
+const view = (/** @type {any} */ q, /** @type {boolean} */ hw = false) => ({
+  id: q.id, ref: q.ref, subjectId: 'demo-gen', exam: 'E1', marks: q.marks, format: q.format, options: q.options, topic: q.topic, difficulty: q.difficulty,
+  statePct: q.statePct, image: qImage(q.ref, q.text, q.opts ?? null), hasSolution: true, kind: hw ? null : (q.kind ?? null), done: false, last: null, ...(hw ? { answer: null } : {}),
+});
+/** The demo's bound reference (question id -> item id), for this visit. */
+const demoRefs = new Map();
 function demoSession() {
   const hw = new URLSearchParams(location.search).get('set') === 'homework';
-  const items = Q.map((q) => ({
-    id: q.id, ref: q.ref, subjectId: 'demo-gen', exam: 'E1', marks: q.marks, format: q.format, options: q.options, topic: q.topic, difficulty: q.difficulty,
-    statePct: q.statePct, image: qImage(q.ref, q.text, q.opts ?? null), hasSolution: true, kind: hw ? null : q.kind, done: false, last: null, ...(hw ? { answer: null } : {}),
-  }));
+  const items = Q.map((q) => view(q, hw));
   return {
     mode: hw ? 'assignment' : 'daily', source: hw ? 'assignment' : 'daily',
     title: hw ? 'Transformations practice' : "Today's General Mathematics questions",
@@ -157,10 +186,24 @@ export async function demoApi(/** @type {string} */ path, /** @type {RequestInit
   const url = new URL(path, location.origin);
   const ok = (/** @type {any} */ data) => ({ status: 200, data });
   if (url.pathname === '/api/v1/practice/session') return ok(demoSession());
-  if (url.pathname === '/api/v1/reference/ids') return ok({ allowed: false, items: [] });
+  if (url.pathname === '/api/v1/reference/ids') return ok({ allowed: true, rule: 'One bound reference is allowed in both exams.', exams: ['E1', 'E2'], items: [...demoRefs].map(([questionId, id]) => ({ questionId, id })) });
+  if (url.pathname === '/api/v1/reference/items' && init.method === 'POST') {
+    const b = JSON.parse(String(init.body));
+    const id = demoRefs.get(b.questionId) ?? `demo-ref-${demoRefs.size + 1}`;
+    demoRefs.set(b.questionId, id);
+    return ok({ item: { id, examAllowed: true } });
+  }
+  if (/^\/api\/v1\/reference\/items\/[^/]+\/working$/.test(url.pathname)) return ok({ ok: true });
+  const sim = url.pathname.match(/^\/api\/v1\/questions\/([^/]+)\/similar$/);
+  if (sim) {
+    const from = ALL.find((x) => x.id === decodeURIComponent(sim[1]));
+    const skip = new Set([from?.id, ...(url.searchParams.get('exclude') ?? '').split(',')]);
+    const next = ALL.find((x) => !skip.has(x.id) && x.topic === from?.topic);
+    return ok({ item: next ? { ...view(next), kind: 'similar', similarTo: from?.id } : null });
+  }
   const sol = url.pathname.match(/^\/api\/v1\/questions\/([^/]+)\/solution$/);
   if (sol) {
-    const q = Q.find((x) => x.id === decodeURIComponent(sol[1]));
+    const q = ALL.find((x) => x.id === decodeURIComponent(sol[1]));
     if (!q) return { status: 404, data: { error: 'not_found' } };
     return ok({
       correctOption: q.correct ?? null,
@@ -171,7 +214,7 @@ export async function demoApi(/** @type {string} */ path, /** @type {RequestInit
   }
   if (url.pathname === '/api/v1/attempts' && init.method === 'POST') {
     const b = JSON.parse(String(init.body));
-    const q = Q.find((x) => x.id === b.questionId);
+    const q = ALL.find((x) => x.id === b.questionId);
     if (!q) return { status: 404, data: { error: 'not_found' } };
     if (b.assignmentId) return ok({ hidden: true });
     const m = q.format === 'multiple_choice' ? (b.selectedOption === q.correct ? 1 : 0) : (b.partMarks ?? []).reduce((/** @type {number} */ n, /** @type {number} */ x) => n + x, 0);
