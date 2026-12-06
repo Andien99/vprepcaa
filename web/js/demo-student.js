@@ -136,17 +136,35 @@ const Q = [
       { label: 'b', marks: 1, solution: 'B1 = 11 660, B2 = 1.005 × 11 660 − 400 = **$11 318.30**', notes: '', avg: 0.5, zeroPct: 47 },
     ] },
 ];
+/** The preview homework: answers and hand-in kept for this visit, like the worker would. */
+const HW = { submitted: false, submittedAt: 0, answers: /** @type {Map<string, { selectedOption: string | null, marks: number | null }>} */ (new Map()) };
+export function demoHomeworkReset() {
+  HW.submitted = false;
+  HW.answers.clear();
+}
+/** Answers every multiple-choice question: two right, one wrong. */
+export function demoHomeworkFill() {
+  if (HW.submitted) return;
+  for (const [id, o] of /** @type {[string, string][]} */ ([['dq1', 'C'], ['dq2', 'D'], ['dq4', 'B']])) HW.answers.set(id, { selectedOption: o, marks: null });
+}
+const hwMark = (/** @type {any} */ q, /** @type {any} */ a) => (q.format === 'multiple_choice' ? (a.selectedOption === q.correct ? q.marks : 0) : a.marks);
+
 function demoSession() {
   const hw = new URLSearchParams(location.search).get('set') === 'homework';
+  const hwAnswer = (/** @type {any} */ q) => {
+    const a = HW.answers.get(q.id);
+    if (!a) return null;
+    return { selectedOption: a.selectedOption, ...(HW.submitted ? { marks: hwMark(q, a), of: q.marks } : {}) };
+  };
   const items = Q.map((q) => ({
     id: q.id, ref: q.ref, subjectId: 'demo-gen', exam: 'E1', marks: q.marks, format: q.format, options: q.options, topic: q.topic, difficulty: q.difficulty,
-    statePct: q.statePct, image: qImage(q.ref, q.text, q.opts ?? null), hasSolution: true, kind: hw ? null : q.kind, done: false, last: null, ...(hw ? { answer: null } : {}),
+    statePct: q.statePct, image: qImage(q.ref, q.text, q.opts ?? null), hasSolution: true, kind: hw ? null : q.kind, done: hw && HW.answers.has(q.id), last: null, ...(hw ? { answer: hwAnswer(q) } : {}),
   }));
   return {
     mode: hw ? 'assignment' : 'daily', source: hw ? 'assignment' : 'daily',
     title: hw ? 'Transformations practice' : "Today's General Mathematics questions",
     subject: { code: 'GEN34', name: 'General Mathematics Units 3&4' },
-    assignment: hw ? { id: 'demo-hw', className: '12GEN-A', dueAt: Date.now() + DAY, overdue: false, submitted: false, canSubmit: true, solutionsVisible: false, solutionsVisibility: 'after_submit', instructions: null, feedback: null } : null,
+    assignment: hw ? { id: 'demo-hw', className: '12GEN-A', dueAt: Date.now() + DAY, overdue: false, submitted: HW.submitted, submittedAt: HW.submitted ? HW.submittedAt : null, canSubmit: !HW.submitted, solutionsVisible: HW.submitted, solutionsVisibility: 'after_submit', instructions: null, feedback: null } : null,
     items,
   };
 }
@@ -173,11 +191,21 @@ export async function demoApi(/** @type {string} */ path, /** @type {RequestInit
     const b = JSON.parse(String(init.body));
     const q = Q.find((x) => x.id === b.questionId);
     if (!q) return { status: 404, data: { error: 'not_found' } };
-    if (b.assignmentId) return ok({ hidden: true });
+    if (b.assignmentId && !HW.submitted) {
+      HW.answers.set(q.id, { selectedOption: b.selectedOption ?? null, marks: null });
+      return ok({ hidden: true });
+    }
+    if (b.assignmentId && q.format === 'multiple_choice') return { status: 409, data: { error: 'already_submitted' } };
     const m = q.format === 'multiple_choice' ? (b.selectedOption === q.correct ? 1 : 0) : (b.partMarks ?? []).reduce((/** @type {number} */ n, /** @type {number} */ x) => n + x, 0);
+    if (b.assignmentId) HW.answers.set(q.id, { selectedOption: null, marks: m });
     const back = m >= q.marks ? 7 : 1;
     return ok({ marksAwarded: m, marksAvailable: q.marks, isCorrect: m >= q.marks, correctOption: q.correct ?? null, optionSplit: q.split ? { pcts: q.split, full: true } : undefined, nextDue: addDays(ymd(Date.now()), back) });
   }
-  if (/\/api\/v1\/assignments\/[^/]+\/submit$/.test(url.pathname)) return ok({ status: 'submitted' });
+  if (/\/api\/v1\/assignments\/[^/]+\/submit$/.test(url.pathname)) {
+    if (HW.submitted) return ok({ status: 'already_submitted' });
+    HW.submitted = true;
+    HW.submittedAt = Date.now();
+    return ok({ status: 'submitted' });
+  }
   return { status: 404, data: { error: 'not_found' } };
 }

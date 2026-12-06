@@ -8,7 +8,7 @@ import { initHeader } from './header.js';
 import { renderMarkdown, typeset } from './md.js';
 import { InkPad, inkSnapshot } from './ink.js';
 import { renderAccountNav } from './header.js';
-import { DEMO_STUDENT, demoStudentMe, demoApi } from './demo-student.js';
+import { DEMO_STUDENT, demoStudentMe, demoApi, demoHomeworkReset, demoHomeworkFill } from './demo-student.js';
 import { nudge, closeNudge, emptyState, reactionHTML, reactionFor, mountDemoPanel, wattleImg } from './wattle.js';
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
@@ -144,13 +144,17 @@ function renderSetbar() {
   $('pr').dataset.sub = LETTERS[S.subject?.code] ?? 'gen';
   const n = S.items.length;
   const segs = S.items
-    .map((/** @type {any} */ it, /** @type {number} */ i) => `<button type="button" class="${i === idx && !finished ? 'now' : ''} ${answered(it) ? 'done' : ''}" data-i="${i}" aria-label="Question ${i + 1}${answered(it) ? ', answered' : ''}"${i === idx && !finished ? ' aria-current="step"' : ''}></button>`)
+    .map((/** @type {any} */ it, /** @type {number} */ i) => `<button type="button" class="${i === idx && !finished ? 'now' : ''} ${answered(it) ? 'done' : ''}${hwPicked.has(i) && !a?.submitted ? ' flag' : ''}${a?.submitted ? ` r-${hwStatus(it).k}` : ''}" data-i="${i}" aria-label="Question ${i + 1}${answered(it) ? ', answered' : ''}"${i === idx && !finished ? ' aria-current="step"' : ''}></button>`)
     .join('');
-  const count = finished ? 'All done' : `${idx + 1} of ${n}`;
+  const count = hwView ? /** @type {Record<string, string>} */ ({ review: 'Review', confirm: 'Hand in', results: 'Handed in' })[hwView] : finished ? 'All done' : `${idx + 1} of ${n}`;
   const sub = a
     ? `${esc(a.className)} · ${a.dueAt ? `${a.overdue && !a.submitted ? 'was due' : 'due'} ${esc(fmtDue(a.dueAt))}` : 'no due date'}${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
     : esc(S.title);
-  const end = a ? (a.canSubmit ? '<button type="button" class="ib go" id="handin">Hand in</button>' : '') : finished ? '' : '<button type="button" class="ib" id="finish">Finish</button>';
+  const end = a
+    ? a.submitted
+      ? hwView === 'results' ? '' : '<button type="button" class="ib" id="hw-results">Results</button>'
+      : a.canSubmit && !hwView ? '<button type="button" class="ib go" id="handin">Review &amp; hand in</button>' : ''
+    : finished ? '' : '<button type="button" class="ib" id="finish">Finish</button>';
   $('setbar').innerHTML = `
     <button type="button" class="ib x" id="leave" aria-label="Leave this set">${ICON.x}</button>
     <div class="set"><i class="sd"></i><b>${esc(a ? S.title : short(S.subject?.name ?? S.title))}</b><span>${a ? sub : esc(S.mode === 'fix' ? 'Fix mistakes' : S.mode === 'daily' ? "Today's questions" : S.title)}</span></div>
@@ -160,7 +164,8 @@ function renderSetbar() {
   $('setbar').querySelectorAll('[data-i]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
   $('leave').addEventListener('click', leave);
   $('finish')?.addEventListener('click', showSummary);
-  $('handin')?.addEventListener('click', confirmHandIn);
+  $('handin')?.addEventListener('click', hwReview);
+  $('hw-results')?.addEventListener('click', hwResults);
 }
 
 function renderQuestion() {
@@ -233,7 +238,7 @@ function renderAnswer() {
   // Handed-in homework with solutions open: show each solution without a click.
   if (isHw() && a.submitted && a.solutionsVisible && !s.solution && !s.solError && it.hasSolution) {
     s.solViewed = true;
-    loadSolution(it).then(() => S.items[idx] === it && renderAnswer());
+    loadSolution(it).then(() => S.items[idx] === it && !hwView && renderAnswer());
   }
   const parts = [];
   if (a?.feedback && a.submitted && idx === 0) parts.push(`<div class="notice"><div class="t">Teacher feedback</div><div class="md">${renderMarkdown(a.feedback)}</div></div>`);
@@ -312,21 +317,21 @@ function renderActions() {
   const mc = it.format === 'multiple_choice';
   const a = S.assignment;
   const last = idx === S.items.length - 1;
-  const nextLabel = last ? (a ? 'Back to question 1' : 'Finish set') : 'Next question';
+  const nextLabel = a ? hwNext().label : last ? 'Finish set' : 'Next question';
   const left = [];
   const right = [];
   if (!s.result && !s.marking && !(isHw() && !a.solutionsVisible) && it.hasSolution && !s.solViewed && !(mc && isHw()))
     left.push(`<button type="button" class="cb" id="peek" title="Answers given after looking count less towards mastery">${ICON.eye}Show solution</button>`);
   if (mc) {
     if (isHw()) {
-      if (!a.submitted) right.push(`${last ? '' : '<button type="button" class="btn link" id="skip">Skip</button>'}<button type="button" class="btn go" id="check" ${s.selected ? '' : 'disabled'}>${answeredBefore(it) ? 'Update answer' : 'Save answer'}</button>`);
-      else right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
+      if (!a.submitted) right.push(`<button type="button" class="btn link" id="skip">${answeredBefore(it) ? 'Next' : 'Skip'}</button><button type="button" class="btn go" id="check" ${s.selected ? '' : 'disabled'}>${answeredBefore(it) ? 'Update answer' : 'Save answer'}</button>`);
+      else right.push(`${hwStepLink()}<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
     } else if (s.result) {
       left.push('<button type="button" class="cb" id="retry">Try again</button>');
       right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
     } else right.push(`${last ? '' : '<button type="button" class="btn link" id="skip">Skip</button>'}<button type="button" class="btn go" id="check" ${s.selected ? '' : 'disabled'}>Check</button>`);
   } else if (isHw() && !a.solutionsVisible) {
-    right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
+    right.push(`${a.submitted ? hwStepLink() : ''}<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
   } else if (s.marking && !s.result) {
     const ps = partsFor(it, s.solution);
     const marked = (s.partMarks ?? []).filter((/** @type {any} */ m) => m != null).length;
@@ -335,9 +340,9 @@ function renderActions() {
     right.push(`<button type="button" class="btn go" id="savemarks" ${marked < ps.length || s.saving ? 'disabled' : ''}>Continue${ICON.arrow}</button>`);
   } else if (s.result) {
     if (!isHw()) left.push('<button type="button" class="cb" id="retry">Mark again</button>');
-    right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
+    right.push(`${isHw() ? hwStepLink() : ''}<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
   } else {
-    right.push(`${last ? '' : '<button type="button" class="btn link" id="skip">Skip</button>'}<button type="button" class="btn go" id="markit">Check my working</button>`);
+    right.push(`${isHw() && a.submitted ? hwStepLink() : last && !isHw() ? '' : '<button type="button" class="btn link" id="skip">Skip</button>'}<button type="button" class="btn go" id="markit">Check my working</button>`);
   }
   $('abar').innerHTML = `${left.join('')}<span class="sp"></span>${right.join('')}`;
   wireActions(it, s);
@@ -374,17 +379,16 @@ function showFeedback(/** @type {any} */ it, /** @type {any} */ r) {
   if (!r.hidden && r.nextDue) text += ` It comes back ${r.isCorrect ? 'for review' : 'to fix'} from ${esc(new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${r.nextDue}T00:00:00Z`)))}.`;
   const why = !r.hidden && !r.isCorrect && it.format === 'multiple_choice' && document.getElementById('solbox') ? '<button type="button" class="btn ghost" id="fb-why">Why?</button>' : '';
   sheet.className = `fsheet ${cls}`;
-  sheet.innerHTML = `${wattleImg(/** @type {any} */ (mood))}<div class="msg" role="status"><h3>${title}</h3><p>${text}</p></div>${why}<button type="button" class="btn go" id="fb-next">${last ? (isHw() ? 'Back to question 1' : 'Finish set') : 'Continue'}${ICON.arrow}</button>`;
+  sheet.innerHTML = `${wattleImg(/** @type {any} */ (mood))}<div class="msg" role="status"><h3>${title}</h3><p>${text}</p></div>${why}<button type="button" class="btn go" id="fb-next">${isHw() ? hwNext().label.replace(/^Next question$/, 'Continue') : last ? 'Finish set' : 'Continue'}${ICON.arrow}</button>`;
   sheet.hidden = false;
   document.body.classList.add('fb-open');
   requestAnimationFrame(() => sheet.classList.add('show'));
   $('fb-next').focus({ preventScroll: true });
   $('fb-next').addEventListener('click', () => {
     hideFeedback();
-    if (last) {
-      if (isHw()) go(0);
-      else showSummary();
-    } else go(idx + 1);
+    if (isHw()) hwNext().run();
+    else if (last) showSummary();
+    else go(idx + 1);
   });
   $('fb-why')?.addEventListener('click', () => {
     hideFeedback();
@@ -427,13 +431,14 @@ function wireAnswer(/** @type {any} */ it, /** @type {any} */ s) {
 
 function wireActions(/** @type {any} */ it, /** @type {any} */ s) {
   $('check')?.addEventListener('click', () => submitMC(it, s));
-  $('skip')?.addEventListener('click', () => go(idx + 1));
+  $('skip')?.addEventListener('click', () => (isHw() ? hwNext().run() : go(idx + 1)));
+  $('hw-step')?.addEventListener('click', () => go(idx + 1));
   $('retry')?.addEventListener('click', () => {
     Object.assign(s, { result: undefined, selected: undefined, marking: false, partMarks: undefined, solViewed: false });
     hideFeedback();
     renderAnswer();
   });
-  $('go-next')?.addEventListener('click', () => (idx === S.items.length - 1 ? (S.assignment ? go(0) : showSummary()) : go(idx + 1)));
+  $('go-next')?.addEventListener('click', () => (isHw() ? hwNext().run() : idx === S.items.length - 1 ? showSummary() : go(idx + 1)));
   $('peek')?.addEventListener('click', async () => {
     s.solViewed = true;
     await loadSolution(it);
@@ -514,7 +519,8 @@ function go(/** @type {number} */ i) {
   if (pad) cur.ink = pad.value;
   syncWorking(S.items[idx]);
   finished = false;
-  $('pr').classList.remove('finished');
+  hwView = '';
+  $('pr').classList.remove('finished', 'hw-screen');
   idx = Math.max(0, Math.min(S.items.length - 1, i));
   state(S.items[idx].id).shownAt = performance.now();
   history.replaceState(null, '', `${location.pathname}?${(() => { const u = new URLSearchParams(params); u.set('q', String(idx + 1)); return u; })()}`);
@@ -634,21 +640,270 @@ function showSummary() {
   renderSetbar();
 }
 
-function confirmHandIn() {
-  const unanswered = S.items.filter((/** @type {any} */ it) => it.format === 'multiple_choice' && !it.answer && !state(it.id).result).length;
-  $('confirm-text').textContent = `${unanswered ? `${unanswered} multiple-choice question${unanswered === 1 ? ' has' : 's have'} no answer yet. ` : ''}Once you hand it in you can't change your answers.${S.assignment.solutionsVisibility === 'after_submit' ? " You'll then see the solutions and mark your written answers." : ''}`;
-  $('confirm').showModal();
+// ---- Homework: review, hand in, results -------------------------------------------------------
+// After the last question (or "Review & hand in" in the focus bar) the student lands on a review
+// screen: tick the questions they want another look at, or open any one. Hand in goes to a
+// confirmation screen, then to results: right and wrong for each question, each one a click
+// from its worked solution.
+
+/** '' while answering, else which homework screen is showing. */
+let hwView = '';
+/** Questions ticked on the review screen (by position). */
+const hwPicked = new Set();
+/** Questions being stepped through from a screen (ticked ones, or ones to learn from). */
+let hwQueue = /** @type {number[]} */ ([]);
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const CROSS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+const WARN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17h.01"/></svg>';
+
+/** Where "next" goes from a homework question. */
+function hwNext() {
+  const a = S.assignment;
+  const pos = hwQueue.indexOf(idx);
+  if (pos >= 0) {
+    const n = hwQueue[pos + 1];
+    if (n != null) return { label: a.submitted ? 'Next one to learn from' : 'Next ticked question', run: () => go(n) };
+    return a.submitted ? { label: 'Back to results', run: hwResults } : { label: 'Back to review', run: hwReview };
+  }
+  if (a.submitted) return { label: 'Back to results', run: hwResults };
+  if (idx < S.items.length - 1) return { label: 'Next question', run: () => go(idx + 1) };
+  return { label: 'Review answers', run: hwReview };
 }
-$('confirm-no').addEventListener('click', () => $('confirm').close());
-$('confirm-yes').addEventListener('click', async () => {
-  $('confirm').close();
+/** After hand-in the main button goes back to results, so keep a quiet way on to the next question. */
+function hwStepLink() {
+  return S.assignment.submitted && idx < S.items.length - 1 && !hwQueue.includes(idx) ? '<button type="button" class="btn link" id="hw-step">Next question</button>' : '';
+}
+
+/** Swaps the focus room for one of the homework screens. */
+function hwScreen(/** @type {string} */ view) {
+  const cur = S.items[idx] && state(S.items[idx].id);
+  if (cur?.shownAt) {
+    cur.elapsed += performance.now() - cur.shownAt;
+    cur.shownAt = undefined;
+  }
+  if (pad && cur) cur.ink = pad.value;
+  if (S.items[idx]) syncWorking(S.items[idx]);
+  pad = null;
+  hwView = view;
+  hwQueue = [];
+  finished = true;
+  hideFeedback();
+  closeNudge();
+  $('pr').classList.add('finished', 'hw-screen');
+  $('pr').classList.remove('sa');
+  $('abody').dataset.q = '';
+  history.replaceState(null, '', `${location.pathname}?${(() => { const u = new URLSearchParams(params); u.delete('q'); return u; })()}`);
+  renderSetbar();
+}
+
+const fmt = (/** @type {number} */ n, /** @type {string} */ one, /** @type {string} */ many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const qList = (/** @type {number[]} */ is) => {
+  const n = is.map((i) => `${i + 1}`);
+  return n.length === 1 ? `Question ${n[0]}` : `Questions ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+};
+const writtenNote = () =>
+  ({ after_submit: "You'll mark them against the worked solutions straight after you hand in.", after_due: 'Solutions open after the due date. Your teacher may mark them.', never: 'Your teacher will mark them.' })[/** @type {string} */ (S.assignment.solutionsVisibility)] ?? 'Your teacher will mark them.';
+
+/** Before hand-in: what each question has so far. */
+function hwDraft(/** @type {any} */ it) {
+  const s = state(it.id);
+  if (it.format === 'multiple_choice') {
+    const pick = s.result || it.answer ? (it.answer?.selectedOption ?? s.selected) : null;
+    return pick ? { ok: true, text: `Answer saved: <b>${esc(pick)}</b>` } : { ok: false, text: 'No answer yet' };
+  }
+  return s.ink?.length ? { ok: true, text: 'Working started' } : { ok: null, text: 'Written: marked after hand-in' };
+}
+
+function hwReview() {
+  const a = S.assignment;
+  if (a.submitted) return hwResults();
+  hwScreen('review');
+  const items = S.items;
+  const drafts = items.map(hwDraft);
+  const mcs = items.filter((/** @type {any} */ it) => it.format === 'multiple_choice');
+  const mcDone = items.filter((/** @type {any} */ it, /** @type {number} */ i) => it.format === 'multiple_choice' && drafts[i].ok).length;
+  const written = items.length - mcs.length;
+  const missing = items.map((/** @type {any} */ it, /** @type {number} */ i) => (it.format === 'multiple_choice' && !drafts[i].ok ? i : -1)).filter((/** @type {number} */ i) => i >= 0);
+  const due = a.dueAt ? `${a.overdue ? 'Was due' : 'Due'} ${esc(fmtDue(a.dueAt))}` : 'No due date';
+  $('qcard').className = 'card hw-hero fade';
+  $('qcard').innerHTML = `<small>${esc(a.className)} · ${due}</small><h2>${missing.length ? 'Nearly there' : 'Ready to hand in?'}</h2>
+    <p>${missing.length ? `${qList(missing)} ${missing.length === 1 ? 'has' : 'have'} no answer yet. Tick anything you want another look at, then hand it in.` : 'Tick any question you want another look at, or hand it in when you\'re happy.'}</p>
+    <div class="hw-stats"><div><b>${mcDone}/${mcs.length}</b><span>multiple choice answered</span></div>${written ? `<div><b>${written}</b><span>written, marked after hand-in</span></div>` : ''}<div><b>${items.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + it.marks, 0)}</b><span>marks in total</span></div></div>
+    <img class="hw-wattle" src="/wattle/checklist.webp" alt="" width="240" height="240">`;
+  const rows = items.map((/** @type {any} */ it, /** @type {number} */ i) => {
+    const d = drafts[i];
+    const cls = d.ok === true ? 'ok' : d.ok === false ? 'no' : 'sk';
+    return `<div class="qr hw-row${hwPicked.has(i) ? ' picked' : ''}">
+      <label class="hw-tick" title="Tick to review"><input type="checkbox" data-pick="${i}" ${hwPicked.has(i) ? 'checked' : ''} aria-label="Review question ${i + 1}"><span>${CHECK}</span></label>
+      <span class="qn ${cls === 'ok' ? 'sk' : cls}">${i + 1}</span>
+      <span><span class="t">${esc(it.topic ?? it.ref)}</span><span class="m">${esc(it.ref)} · ${it.format === 'multiple_choice' ? 'Multiple choice' : 'Written'} · ${fmt(it.marks, 'mark')}</span></span>
+      <span class="hw-pill ${cls}">${d.ok === false ? WARN : ''}${d.text}</span>
+      <button type="button" class="btn ghost sm" data-open="${i}">Open</button></div>`;
+  });
+  const closed = !a.canSubmit ? `<div class="notice"><div class="t">This homework is closed</div><p class="small" style="margin:0">It was due ${esc(fmtDue(a.dueAt))} and your teacher isn't taking late hand-ins. Your saved answers still count.</p></div>` : '';
+  $('abody').innerHTML = `<div class="panel rev hw-list fade">${closed}<h3>Pick questions to review</h3><p class="small" style="margin:0 0 6px">Tick the ones you want another look at and step through them, or open any question now. You can change answers until you hand it in.</p>${rows.join('')}</div>`;
+  const syncPicked = () => {
+    const n = hwPicked.size;
+    const b = /** @type {HTMLButtonElement} */ ($('hw-picked'));
+    b.disabled = !n;
+    b.innerHTML = n ? `Review ${fmt(n, 'ticked question')}` : 'Tick questions to review';
+    renderSetbar();
+  };
+  $('abody').querySelectorAll('[data-pick]').forEach((/** @type {HTMLInputElement} */ c) =>
+    c.addEventListener('change', () => {
+      const i = Number(c.dataset.pick);
+      if (c.checked) hwPicked.add(i);
+      else hwPicked.delete(i);
+      c.closest('.hw-row')?.classList.toggle('picked', c.checked);
+      syncPicked();
+    }),
+  );
+  $('abody').querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.open))));
+  $('abar').innerHTML = `<button type="button" class="btn ghost" id="hw-picked"></button><span class="sp"></span>${a.canSubmit ? `<button type="button" class="btn go" id="hw-handin">Hand in${ICON.arrow}</button>` : `<a class="btn go" href="${DASH}">Back to dashboard</a>`}`;
+  syncPicked();
+  $('hw-picked').addEventListener('click', () => {
+    const q = [...hwPicked].sort((x, y) => x - y);
+    if (!q.length) return;
+    go(q[0]);
+    hwQueue = q;
+    renderActions();
+  });
+  $('hw-handin')?.addEventListener('click', hwConfirm);
+}
+
+function hwConfirm() {
+  const a = S.assignment;
+  hwScreen('confirm');
+  const items = S.items;
+  const drafts = items.map(hwDraft);
+  const mcIdx = items.map((/** @type {any} */ it, /** @type {number} */ i) => (it.format === 'multiple_choice' ? i : -1)).filter((/** @type {number} */ i) => i >= 0);
+  const missing = mcIdx.filter((/** @type {number} */ i) => !drafts[i].ok);
+  const written = items.length - mcIdx.length;
+  $('qcard').className = 'card hw-hero confirm fade';
+  $('qcard').innerHTML = `<small>${esc(S.title)}</small><h2>Hand in your homework?</h2>
+    <p>Once it's in, your answers are locked and your teacher can see them. Then you'll see which ones you got right.</p>
+    <img class="hw-wattle" src="/wattle/checklist.webp" alt="" width="240" height="240">`;
+  const line = (/** @type {string} */ cls, /** @type {string} */ icon, /** @type {string} */ html) => `<li class="${cls}"><i>${icon}</i><div>${html}</div></li>`;
+  const lines = [];
+  if (mcIdx.length) {
+    lines.push(
+      missing.length
+        ? line('warn', WARN, `<b>${qList(missing)} ${missing.length === 1 ? 'has' : 'have'} no answer.</b> ${missing.length === 1 ? "It'll" : "They'll"} get no marks. ${missing.map((/** @type {number} */ i) => `<button type="button" class="btn link sm" data-open="${i}">Answer ${i + 1}</button>`).join('')}`)
+        : line('ok', CHECK, `<b>All ${fmt(mcIdx.length, 'multiple-choice question')} answered.</b>`),
+    );
+  }
+  if (written) lines.push(line('info', ICON.eye, `<b>${fmt(written, 'written question')}.</b> ${writtenNote()}`));
+  if (a.dueAt) lines.push(a.overdue ? line('warn', ICON.clock, `<b>This is late.</b> It was due ${esc(fmtDue(a.dueAt))}, so your teacher will see it as a late hand-in.`) : line('ok', ICON.clock, `<b>On time.</b> Due ${esc(fmtDue(a.dueAt))}.`));
+  if (hwPicked.size) lines.push(line('info', ICON.eye, `You ticked ${qList([...hwPicked].sort((x, y) => x - y))} to review. <button type="button" class="btn link sm" id="hw-back2">Review ${hwPicked.size === 1 ? 'it' : 'them'} first</button>`));
+  $('abody').innerHTML = `<div class="panel hw-check fade"><h3>Before you hand it in</h3><ul>${lines.join('')}</ul><p class="small muted" style="margin:12px 0 0">You can't change answers after this.</p></div>`;
+  $('abody').querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.open))));
+  $('hw-back2')?.addEventListener('click', hwReview);
+  $('abar').innerHTML = `<button type="button" class="btn ghost" id="hw-back">Back to review</button><span class="sp"></span><button type="button" class="btn go" id="hw-submit">Hand it in${ICON.arrow}</button>`;
+  $('hw-back').addEventListener('click', hwReview);
+  $('hw-submit').addEventListener('click', hwSubmit);
+}
+
+async function hwSubmit() {
+  const b = /** @type {HTMLButtonElement} */ ($('hw-submit'));
+  b.disabled = true;
+  b.textContent = 'Handing in…';
   const { status, data } = await api(`/api/v1/assignments/${encodeURIComponent(S.assignment.id)}/submit`, { method: 'POST' });
-  if (status !== 200) return toast('Could not hand it in. Try again.', false);
-  toast(data.status === 'marked' ? 'Handed in and marked.' : 'Handed in.');
+  if (status !== 200) {
+    b.disabled = false;
+    b.innerHTML = `Hand it in${ICON.arrow}`;
+    return toast(data.error === 'homework_closed' ? 'This homework is closed, so it can no longer be handed in.' : 'Could not hand it in. Check your connection and try again.', false);
+  }
+  const keep = new Map([...st].map(([id, s]) => [id, s.ink]));
   st.clear();
-  await load(idx);
-  nudge({ id: `handin:${S.assignment?.id}`, scope: 'ever', mood: 'checklist', title: 'Handed in!', text: "That's one off the list. Your teacher can see it now." });
-});
+  for (const [id, ink] of keep) if (ink?.length) state(id).ink = ink;
+  hwPicked.clear();
+  await load(null, true);
+  toast('Handed in. Your teacher can see it now.');
+}
+
+/** After hand-in: each question's result, or what still has to happen to it. */
+function hwStatus(/** @type {any} */ it) {
+  const s = state(it.id);
+  const r = s.result && !s.result.hidden ? { m: s.result.marksAwarded, of: s.result.marksAvailable } : it.answer?.marks != null ? { m: it.answer.marks, of: it.answer.of } : null;
+  if (r) return { k: r.m >= r.of ? 'full' : r.m > 0 ? 'part' : 'zero', ...r };
+  if (it.format === 'multiple_choice') return { k: 'missed', m: 0, of: it.marks };
+  return { k: S.assignment.solutionsVisible && it.hasSolution ? 'tomark' : 'teacher', m: null, of: it.marks };
+}
+
+let hwFilter = 'all';
+function hwResults() {
+  const a = S.assignment;
+  hwScreen('results');
+  const items = S.items;
+  const res = items.map(hwStatus);
+  const isMarked = (/** @type {any} */ r) => r.m != null;
+  const got = res.filter(isMarked).reduce((/** @type {number} */ n, /** @type {any} */ r) => n + r.m, 0);
+  const of = res.filter(isMarked).reduce((/** @type {number} */ n, /** @type {any} */ r) => n + r.of, 0);
+  const pct = of ? Math.round((100 * got) / of) : 0;
+  const right = res.filter((/** @type {any} */ r) => r.k === 'full').length;
+  const learn = res.map((/** @type {any} */ r, /** @type {number} */ i) => (['zero', 'part', 'missed'].includes(r.k) ? i : -1)).filter((/** @type {number} */ i) => i >= 0);
+  const toMark = res.map((/** @type {any} */ r, /** @type {number} */ i) => (r.k === 'tomark' ? i : -1)).filter((/** @type {number} */ i) => i >= 0);
+  const teacher = res.filter((/** @type {any} */ r) => r.k === 'teacher').length;
+  const C = 2 * Math.PI * 52;
+  const heading = !of ? 'Handed in' : pct >= 80 ? 'Great work' : pct >= 50 ? 'Handed in' : "Handed in. Let's learn from it";
+  const sub = [`${right} right`, learn.length ? `${learn.length} to learn from` : '', toMark.length ? `${toMark.length} for you to mark` : '', teacher ? `${teacher} with your teacher` : ''].filter(Boolean).join(', ');
+  const when = a.submittedAt ? fmtDue(a.submittedAt) : '';
+  $('qcard').className = `card hw-hero results ${of && pct >= 80 ? 'great' : ''} fade`;
+  $('qcard').innerHTML = `<small>${esc(S.title)} · ${esc(a.className)}${when ? ` · handed in ${esc(when)}` : ''}</small><h2>${heading}</h2>
+    <div class="hw-score"><div class="hw-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * pct) / 100} ${C}"/></svg><div class="c"><b>${of ? got : '–'}</b><span>of ${of || '–'}</span></div></div>
+      <p>${of ? `<b>${pct}%</b> of the marks so far. ` : ''}${sub}.</p></div>
+    <div class="hw-stats"><div><b>${right}</b><span>right</span></div><div><b>${learn.length}</b><span>to learn from</span></div><div><b>${toMark.length + teacher}</b><span>still to mark</span></div></div>
+    <img class="hw-wattle" src="/wattle/${pct >= 80 ? 'cheer' : learn.length ? 'you-got-this' : 'happy'}.webp" alt="" width="240" height="240" onerror="this.src='/wattle/happy.webp'">`;
+  const rowFor = (/** @type {any} */ it, /** @type {number} */ i) => {
+    const r = res[i];
+    const s = state(it.id);
+    const icon = r.k === 'full' ? CHECK : r.k === 'zero' || r.k === 'missed' ? CROSS : `${i + 1}`;
+    const cls = { full: 'ok', part: 'pa', zero: 'no', missed: 'no', tomark: 'sk', teacher: 'sk' }[/** @type {'full'} */ (r.k)];
+    let what = '';
+    if (it.format === 'multiple_choice') {
+      const pick = it.answer?.selectedOption;
+      const ans = s.solution?.correctOption;
+      what = r.k === 'missed' ? 'No answer' : r.k === 'full' ? `You chose <b>${esc(pick ?? '')}</b>` : `You chose <b>${esc(pick ?? '')}</b>${ans ? ` · answer <b>${esc(ans)}</b>` : ''}`;
+    } else what = r.k === 'tomark' ? 'Mark it against the solution' : r.k === 'teacher' ? writtenNote().replace(/ them\./, ' it.') : r.k === 'full' ? 'Full marks' : 'Part marks';
+    const btn = r.k === 'tomark' ? 'Mark it' : r.k === 'full' ? 'See solution' : r.k === 'teacher' ? 'View' : 'Learn more';
+    const score = r.m != null ? `${r.m} / ${r.of}` : '–';
+    return `<div class="qr hw-res" data-k="${r.k}"><span class="qn ${cls}" aria-label="Question ${i + 1}">${icon}</span>
+      <span><span class="t">Q${i + 1}. ${esc(it.topic ?? it.ref)}</span><span class="m">${esc(it.ref)} · ${what}</span></span>
+      <span class="sc">${score}</span><button type="button" class="btn ${r.k === 'full' || r.k === 'teacher' ? 'ghost' : 'go'} sm" data-open="${i}">${btn}${r.k === 'full' || r.k === 'teacher' ? '' : ICON.arrow}</button></div>`;
+  };
+  const filters = [
+    ['all', `All ${items.length}`],
+    ['learn', `To learn from ${learn.length}`],
+    ['right', `Right ${right}`],
+    ...(toMark.length ? [['mark', `To mark ${toMark.length}`]] : []),
+  ];
+  if (!filters.some(([k]) => k === hwFilter)) hwFilter = 'all';
+  const fb = a.feedback ? `<div class="notice"><div class="t">Teacher feedback</div><div class="md">${renderMarkdown(a.feedback)}</div></div>` : '';
+  const draw = () => {
+    const keepK = /** @type {Record<string, string[] | null>} */ ({ all: null, learn: ['zero', 'part', 'missed'], right: ['full'], mark: ['tomark'] })[hwFilter];
+    const rows = items.map(rowFor).filter((/** @type {string} */ _, /** @type {number} */ i) => !keepK || keepK.includes(res[i].k));
+    $('abody').innerHTML = `<div class="panel rev hw-list fade">${fb}<h3>Your results</h3>
+      <div class="hw-filter" role="tablist" aria-label="Show">${filters.map(([k, l]) => `<button type="button" role="tab" data-f="${k}" aria-selected="${hwFilter === k}">${esc(l)}</button>`).join('')}</div>
+      ${rows.join('') || `<p class="small muted" style="padding:12px 0">${hwFilter === 'learn' ? 'Nothing to learn from here. Every answer was right.' : 'None here.'}</p>`}
+      <p class="small muted" style="margin:10px 0 0">Open any question to see your answer next to the worked solution.${learn.length ? ' Anything you missed comes back in your daily questions too.' : ''}</p></div>`;
+    $('abody').querySelectorAll('[data-f]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => { hwFilter = /** @type {string} */ (b.dataset.f); draw(); }));
+    $('abody').querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.open))));
+  };
+  draw();
+  const first = toMark.length ? { q: toMark, label: 'Mark written answers' } : learn.length ? { q: learn, label: 'Learn from mistakes' } : null;
+  $('abar').innerHTML = `<a class="btn ghost" href="${DASH}">Back to dashboard</a><span class="sp"></span>${first ? `<button type="button" class="btn go" id="hw-walk">${first.label}${ICON.arrow}</button>` : `<a class="btn go" href="${DASH}">Done${ICON.arrow}</a>`}`;
+  $('hw-walk')?.addEventListener('click', () => {
+    if (!first) return;
+    go(first.q[0]);
+    hwQueue = first.q;
+    renderActions();
+  });
+  // The right answers for multiple choice come with the solutions; fill them in once loaded.
+  if (a.solutionsVisible) {
+    const need = items.filter((/** @type {any} */ it) => it.format === 'multiple_choice' && it.hasSolution && !state(it.id).solution && !state(it.id).solError);
+    if (need.length) Promise.all(need.map(loadSolution)).then(() => hwView === 'results' && draw());
+  }
+}
 
 document.addEventListener('keydown', (e) => {
   if (!S || finished || e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -716,7 +971,7 @@ async function syncWorking(/** @type {any} */ it) {
 
 // ---- Start ------------------------------------------------------------------------------------
 
-async function load(/** @type {number | null} */ at = null) {
+async function load(/** @type {number | null} */ at = null, toResults = false) {
   const q = new URLSearchParams();
   for (const k of ['mode', 'subject', 'chapter', 'assignment']) if (params.get(k)) q.set(k, /** @type {string} */ (params.get(k)));
   const { status, data } = await api(`/api/v1/practice/session?${q}`);
@@ -733,6 +988,11 @@ async function load(/** @type {number | null} */ at = null) {
     $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="${DASH}">← Dashboard</a><div class="ti"><h1>${esc(S.title)}</h1><div class="sub">Nothing to do here right now.</div></div>`;
     $('qcard').innerHTML = S.mode === 'fix' ? emptyState('cheer', '<b>No questions to fix.</b>You won back every mark. Nice work.', true) : emptyState('confused', 'No questions in this set yet.', true);
     $('abody').innerHTML = '';
+    return;
+  }
+  if (isHw() && S.assignment.submitted && (toResults || (at == null && !params.get('q')))) {
+    idx = 0;
+    hwResults();
     return;
   }
   const fromUrl = Number(params.get('q')) - 1;
@@ -752,11 +1012,22 @@ if (DEMO_STUDENT) {
       { label: 'Homework set', href: '/practice/?demo=student&set=homework' },
     ],
     actions: [
+      ...(params.get('set') === 'homework'
+        ? [
+            { label: 'Homework: answer the multiple choice', run: async () => { demoHomeworkFill(); st.clear(); await load(0); } },
+            { label: 'Homework: go to the review screen', run: () => S && hwReview() },
+            { label: 'Homework: start again', run: async () => { demoHomeworkReset(); st.clear(); hwPicked.clear(); await load(0); } },
+          ]
+        : []),
       { label: 'Show "stuck" now', run: () => S && wattleStuck(true) },
       { label: 'Show "3 misses in a row" now', run: () => S && wattleRough(true) },
-      { label: 'Finish the set: great score', run: () => demoFinish(1) },
-      { label: 'Finish the set: middling score', run: () => demoFinish(0.6) },
-      { label: 'Finish the set: tough score', run: () => demoFinish(0.2) },
+      ...(params.get('set') === 'homework'
+        ? []
+        : [
+            { label: 'Finish the set: great score', run: () => demoFinish(1) },
+            { label: 'Finish the set: middling score', run: () => demoFinish(0.6) },
+            { label: 'Finish the set: tough score', run: () => demoFinish(0.2) },
+          ]),
     ],
   });
 } else initHeader();
