@@ -16,6 +16,7 @@
 <body>
 <header class="site-header">
   <a class="brand" href="/"><img src="/logo.png" alt="" width="34" height="34">vprepcaa</a>
+  <div id="subject-bar" class="subject-bar" role="tablist" aria-label="Subject" hidden></div>
   <nav id="account-nav" aria-label="Account"></nav>
 </header>
 <main class="wide">
@@ -48,40 +49,58 @@
   </section>
 
   <!-- Student dashboard (filled by /js/student.js). On a monitor it fills the
-       window: the page doesn't scroll, long panels scroll inside themselves. -->
+       window: the page doesn't scroll, long panels scroll inside themselves.
+       Columns: what to do (today, homework) | how it's going (streak, results) |
+       progress and chapters. The subject picked in the header drives every panel. -->
   <div id="dash" class="dash" hidden>
     <div class="a-hero" id="hero"><div class="skel"></div></div>
-    <div class="a-tiles tiles" id="tiles"></div>
 
-    <section class="card panel a-today" aria-labelledby="h-today">
-      <div class="card-h"><h2 id="h-today">Today's questions</h2><span class="muted" id="today-date"></span></div>
-      <div id="today-tabs"></div>
-      <div id="today" class="body"></div>
-    </section>
-
-    <div class="a-mid stackcol">
+    <div class="a-left stackcol">
+      <section class="card panel grow" aria-labelledby="h-today">
+        <div class="card-h"><h2 id="h-today">Today's questions</h2><span class="muted" id="today-date"></span></div>
+        <div id="today" class="body"></div>
+      </section>
       <section class="card panel hw-panel" aria-labelledby="h-hw">
         <div class="card-h"><h2 id="h-hw">Homework</h2><span class="muted" id="hw-count"></span></div>
         <div id="homework" class="body hw"></div>
       </section>
-      <section class="card panel grow" aria-labelledby="h-prog">
-        <div class="card-h"><h2 id="h-prog">Progress and chapters</h2><span class="muted small" id="prog-overall"></span></div>
-        <div id="prog-head"></div>
-        <div id="chapters" class="body"></div>
-      </section>
     </div>
 
-    <div class="a-right stackcol">
+    <div class="a-mid stackcol">
       <section class="card panel" aria-labelledby="h-streak">
         <div class="card-h"><h2 id="h-streak">Daily streak</h2><span class="muted small">Last 5 weeks</span></div>
         <div id="streak"></div>
       </section>
       <section class="card panel grow" aria-labelledby="h-recent">
-        <div class="card-h"><h2 id="h-recent">Recent results</h2></div>
+        <div class="card-h"><h2 id="h-recent">Recent results</h2><span class="muted small" id="recent-sub"></span></div>
         <div id="recent" class="body results"></div>
       </section>
     </div>
+
+    <section class="a-right card panel" aria-labelledby="h-prog">
+      <div class="card-h"><h2 id="h-prog">Progress and chapters</h2><button type="button" class="btn btn-secondary btn-small" id="cover-open" hidden>Update what we've covered</button></div>
+      <div id="prog-head"></div>
+      <div id="chapters" class="body"></div>
+    </section>
   </div>
+
+  <!-- "What we've covered": the onboarding's study design checklist, for one subject. -->
+  <dialog id="cover-dialog" class="sheet-dialog cover-dialog" aria-labelledby="cover-h">
+    <form method="dialog" class="cover-card" id="cover-form">
+      <div class="cover-top">
+        <div><span class="eyebrow" id="cover-sub"></span><h2 id="cover-h">How much have you covered?</h2>
+          <p class="muted small">Open an area of study and tick what your class has finished. Tick the area itself to tick it all.</p></div>
+        <button type="button" class="x" id="cover-x" aria-label="Close">×</button>
+      </div>
+      <div class="cover-path" id="cover-path"></div>
+      <div class="cover-foot">
+        <div class="cover-wattle" id="cover-wattle"></div>
+        <span class="grow"></span>
+        <button type="button" class="btn btn-secondary btn-small" id="cover-cancel">Cancel</button>
+        <button type="submit" class="btn btn-small" id="cover-save" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Classes. Students open this from the header ("My classes"); teachers see it on the page. -->
   <dialog id="classes-dialog" class="sheet-dialog" aria-labelledby="classes-h">

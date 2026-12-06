@@ -586,6 +586,7 @@ html.alpha .vbox.glow::before{display:none}
 
 <script type="module">
 import { getMe, listSubjects, saveProfile } from '/js/api/client.js';
+import { STUDY_DESIGNS, setCovered } from '/js/subjects.js';
 {
   const W = 'Wattle';
   const phone = document.getElementById('phone');
@@ -807,7 +808,7 @@ import { getMe, listSubjects, saveProfile } from '/js/api/client.js';
   ];
   const subjBox = document.getElementById('subjects');
   /* SUBJ / SD line up with API (the real subjects); unknown subjects get a plain line and no study design */
-  const SUBJ = [], SD = [], SUBJ_ID = [];
+  const SUBJ = [], SD = [], SUBJ_ID = [], SUBJ_CODE = [];
   const DEMO_IDX = code => { const c = String(code).toUpperCase();
     return c.startsWith('GEN') ? 0 : c.startsWith('MM') || c.startsWith('METH') ? 1 : c.startsWith('SPEC') || c.startsWith('SM') ? 2
       : c.startsWith('FOUND') || c.startsWith('FM') ? 3 : c.startsWith('CHEM') ? 4 : c.startsWith('PHYS') ? 5 : -1; };
@@ -815,7 +816,7 @@ import { getMe, listSubjects, saveProfile } from '/js/api/client.js';
     list.forEach(s => {
       const d = DEMO_IDX(s.code), name = s.name.replace(/ Units 3&4$/, '');
       SUBJ.push(d > -1 ? [name, SUBJ_ALL[d][1], SUBJ_ALL[d][2], SUBJ_ALL[d][3]] : [name, name, '#1570ff', `${name}! Let's do it.`]);
-      SD.push(d > -1 ? SD_ALL[d] : null); SUBJ_ID.push(s.id);
+      SD.push(d > -1 ? SD_ALL[d] : null); SUBJ_ID.push(s.id); SUBJ_CODE.push(s.code);
     });
     subjBox.innerHTML = SUBJ.map((s, i) => `<button class="subj" data-i="${i}" style="--tc:${s[2]}"><i style="background:${s[2]}"></i>${esc(s[0])}</button>`).join('');
   }
@@ -853,48 +854,7 @@ import { getMe, listSubjects, saveProfile } from '/js/api/client.js';
   });
 
   /* ---------- study design progress (Units 3&4, VCAA study designs: Maths 2023–2027, Chem/Physics 2024–2027) ---------- */
-  const SD_ALL = [
-    [ // General Mathematics
-      {u:'Unit 3', t:'Data analysis', c:['Data distributions','Associations between two variables','Linear regression & residuals','Time series & smoothing']},
-      {u:'Unit 3', t:'Recursion & finance', c:['Recurrence relations','Depreciation','Compound interest','Reducing balance loans','Annuities & perpetuities','Investments with additions']},
-      {u:'Unit 4', t:'Matrices', c:['Matrix arithmetic','Binary & permutation matrices','Communication & dominance','Inverses & simultaneous equations','Transition matrices']},
-      {u:'Unit 4', t:'Networks', c:['Graphs & networks basics','Euler & Hamiltonian paths','Shortest paths & spanning trees','Network flow','Matching & allocation','Critical path analysis']},
-    ],
-    [ // Mathematical Methods
-      {u:'AOS 1', t:'Functions & graphs', c:['Transformations','Polynomial functions','Exponential & log functions','Circular functions','Inverse & composite functions']},
-      {u:'AOS 2', t:'Algebra', c:['Solving equations','Simultaneous & literal equations','Composite & inverse algebra','Functional equations']},
-      {u:'AOS 3', t:'Calculus', c:['Rules of differentiation','Tangents & stationary points','Optimisation & rates of change','Antidifferentiation','Definite integrals & area','Average value']},
-      {u:'AOS 4', t:'Probability & stats', c:['Discrete random variables','Binomial distribution','Continuous random variables','Normal distribution','Sample proportions & confidence intervals']},
-    ],
-    [ // Specialist Mathematics
-      {u:'AOS 1', t:'Logic & proof', c:['Direct proof & contrapositive','Proof by contradiction','Mathematical induction','Quantifiers & counterexamples']},
-      {u:'AOS 2', t:'Functions & graphs', c:['Rational functions','Reciprocal circular functions','Inverse circular functions']},
-      {u:'AOS 3', t:'Complex numbers', c:['Polar form','De Moivre’s theorem','Roots of complex numbers','Regions in the complex plane','Factorising polynomials']},
-      {u:'AOS 4', t:'Calculus', c:['Implicit differentiation','Integration techniques','Volumes & arc length','Differential equations','Kinematics']},
-      {u:'AOS 5', t:'Vectors', c:['Vectors in 3D','Lines & planes','Vector calculus & motion']},
-      {u:'AOS 6', t:'Probability & stats', c:['Linear combinations of random variables','Sample means','Confidence intervals','Hypothesis testing']},
-    ],
-    [ // Foundation Mathematics
-      {u:'AOS 1', t:'Algebra & number', c:['Formulas & substitution','Linear relations','Rates & ratios']},
-      {u:'AOS 2', t:'Data & statistics', c:['Collecting & displaying data','Summary statistics','Interpreting data in context']},
-      {u:'AOS 3', t:'Money maths', c:['Budgets & wages','Interest & loans','Comparing purchases']},
-      {u:'AOS 4', t:'Space & measurement', c:['Units & conversions','Area, volume & capacity','Scale drawings & maps']},
-    ],
-    [ // Chemistry
-      {u:'Unit 3 · AOS 1', t:'Energy options', c:['Carbon-based fuels','Measuring energy changes','Galvanic & fuel cells']},
-      {u:'Unit 3 · AOS 2', t:'Rate & yield', c:['Rates of reaction','Extent of reaction (equilibrium)','Electrolysis']},
-      {u:'Unit 4 · AOS 1', t:'Organic synthesis', c:['Structure, naming & properties','Reactions of organic compounds','Synthetic pathways']},
-      {u:'Unit 4 · AOS 2', t:'Organic analysis', c:['Laboratory analysis','Instrumental analysis','Medicinal chemistry']},
-      {u:'Unit 4 · AOS 3', t:'Investigation poster', c:['Investigation design','Scientific evidence','Science communication']},
-    ],
-    [ // Physics
-      {u:'Unit 3 · AOS 1', t:'Motion in 2D', c:['Newton’s laws','Projectile motion','Circular motion','Force, energy & mass']},
-      {u:'Unit 3 · AOS 2', t:'Fields', c:['Fields & interactions','Effects of fields','Applying field concepts']},
-      {u:'Unit 3 · AOS 3', t:'Electricity generation', c:['Generating electricity','Transmitting electricity']},
-      {u:'Unit 4 · AOS 1', t:'Light & matter', c:['Light as a wave','Light as a particle','Special relativity','Energy & mass']},
-      {u:'Unit 4 · AOS 2', t:'Investigation', c:['Investigation design','Scientific evidence','Science communication']},
-    ],
-  ];
+  const SD_ALL = STUDY_DESIGNS; // web/js/subjects.js, shared with the dashboard's "What we've covered"
   const cov = {};
   const getCov = si => cov[si] || (cov[si] = SD[si].map(a => a.c.map(() => false)));
   const pctOf = si => { const all = getCov(si).flat(); return Math.round(100 * all.filter(Boolean).length / all.length); };
@@ -1429,6 +1389,7 @@ import { getMe, listSubjects, saveProfile } from '/js/api/client.js';
   }
   document.getElementById('firstQ').onclick = () => {
     try { localStorage.setItem('vprepcaa.buddy', JSON.stringify({ name: S.wname, pronouns: ['he', 'she', 'they'][S.pron ?? 2], meaning: S.meaning, feel: S.feel, commit: S.commit, coverage: cov, at: Date.now() })); } catch (_) {}
+    for (const [i, ticks] of Object.entries(cov)) if (SUBJ_CODE[+i]) setCovered(SUBJ_CODE[+i], ticks);
     location.replace(nextPage());
   };
 

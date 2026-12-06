@@ -9,6 +9,7 @@ import { mountTeacherDashboard } from './teacher.js';
 import { demoAllowed, demoMe, demoOverview, demoRoster, demoStudentStats } from './demo-teacher.js';
 import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
 import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
+import { subjectStyle, studyDesign, getCovered, setCovered, coveredCount, coveredFrom, hasCovered, hasOldOnboarding } from './subjects.js';
 
 const DEMO = new URLSearchParams(location.search).get('demo') === 'teacher' && demoAllowed();
 
@@ -67,30 +68,38 @@ const KIND_HINT = /** @type {Record<string, string>} */ ({
   new: "One you haven't tried yet",
 });
 
-/** Pixel-art flame (8 x 10), drawn in rects so it stays crisp. */
+/** Streak flame: a smooth vector drawing (outer red-orange, middle orange, yellow core), sharp at any size. */
 function flameSVG() {
-  const rows = ['...X....', '...XX...', '..XXX.X.', '.XXOXXX.', '.XOOOXX.', 'XXOYOOXX', 'XOYYYOXX', 'XOYYYYOX', 'XOOYYOOX', '.XXXXXX.'];
-  const fill = /** @type {Record<string, string>} */ ({ X: '#B4372C', O: '#E07A1F', Y: '#F5C842' });
-  let r = '';
-  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (fill[ch]) r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${fill[ch]}"/>`; }));
-  return `<svg viewBox="0 0 8 10" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+  return `<svg viewBox="0 0 60 72" aria-hidden="true">
+    <defs>
+      <linearGradient id="fl-o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3d"/><stop offset="1" stop-color="#d8342a"/></linearGradient>
+      <linearGradient id="fl-m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb03a"/><stop offset="1" stop-color="#f2711c"/></linearGradient>
+      <linearGradient id="fl-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset="1" stop-color="#ffd23f"/></linearGradient>
+    </defs>
+    <path fill="url(#fl-o)" d="M29 2c2 9 9 14 14 21 3-3 4-7 4-11 7 7 11 17 11 27 0 17-12 31-28 31S2 56 2 40c0-9 4-16 10-22 0 5 2 9 5 11 1-11 5-20 12-27z"/>
+    <path fill="url(#fl-m)" d="M30 22c1 7 7 11 10 17 2-2 3-4 3-7 4 5 6 10 6 16 0 11-8 20-19 20s-19-9-19-20c0-6 3-11 7-15 0 3 1 6 3 8 1-8 4-14 9-19z"/>
+    <path fill="url(#fl-c)" d="M30 40c1 5 5 8 7 12 1 2 2 4 2 7 0 6-4 10-9 10s-9-4-9-10c0-4 2-7 4-9 0 2 1 3 2 4 0-5 1-10 3-14z"/>
+    <ellipse cx="23" cy="34" rx="2.4" ry="5" fill="#fff" opacity=".28" transform="rotate(-18 23 34)"/>
+  </svg>`;
 }
 
-/** Segmented ring: one arc per item, green when done (as in Pixel Practice). */
+/** Segmented ring: one arc per item, coloured when done (as in Pixel Practice). Round ends:
+ *  each cap pokes out half the stroke past its arc, so the arcs are shortened to keep a gap. */
 function ringSVG(/** @type {boolean[]} */ done, /** @type {string} */ colour = 'var(--green)') {
   const n = Math.max(done.length, 1);
-  const gap = n > 1 ? 6 : 0;
   const R = 40;
-  const arc = (/** @type {number} */ a0, /** @type {number} */ a1) => {
-    const p = (/** @type {number} */ a) => `${50 + R * Math.cos((a * Math.PI) / 180)} ${50 + R * Math.sin((a * Math.PI) / 180)}`;
-    return `M ${p(a0)} A ${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${p(a1)}`;
-  };
-  if (n === 1 && done.length <= 1) return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${R}" fill="none" stroke="${done[0] ? colour : 'var(--grid)'}" stroke-width="10"/></svg>`;
+  const W = 10;
+  if (n === 1) return `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${R}" fill="none" stroke="${done[0] ? colour : 'var(--grid)'}" stroke-width="${W}"/></svg>`;
+  const cap = ((W / 2 / R) * 180) / Math.PI; // degrees a round cap adds at each end
+  const span = 360 / n;
+  const gap = Math.min(7, span * 0.3); // visible gap between segments
+  const trim = Math.min(span / 2 - 0.05, gap / 2 + cap);
+  const p = (/** @type {number} */ a) => `${(50 + R * Math.cos((a * Math.PI) / 180)).toFixed(2)} ${(50 + R * Math.sin((a * Math.PI) / 180)).toFixed(2)}`;
   let s = '';
   for (let i = 0; i < n; i++) {
-    const a0 = (360 / n) * i + gap / 2;
-    const a1 = (360 / n) * (i + 1) - gap / 2;
-    s += `<path d="${arc(a0, a1)}" fill="none" stroke="${done[i] ? colour : 'var(--grid)'}" stroke-width="10" stroke-linecap="butt"/>`;
+    const a0 = span * i + trim;
+    const a1 = span * (i + 1) - trim;
+    s += `<path d="M ${p(a0)} A ${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${p(a1)}" fill="none" stroke="${done[i] ? colour : 'var(--grid)'}" stroke-width="${W}" stroke-linecap="round"/>`;
   }
   return `<svg viewBox="0 0 100 100">${s}</svg>`;
 }
@@ -198,45 +207,124 @@ function wattleMilestone(/** @type {any} */ d) {
   });
 }
 
-/** @param {any} d */
-function renderTiles(d) {
-  const done = d.daily.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.done, 0);
-  const total = d.daily.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.total, 0);
-  const chDone = d.subjects.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.chaptersCompleted, 0);
-  const chAll = d.subjects.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.chaptersTotal, 0);
-  const hwOpen = d.homework.filter((/** @type {any} */ h) => h.canStillSubmit).length;
-  $('tiles').innerHTML = `
-    <div class="tile"><b>${done}<small> / ${total}</small></b><span>Daily questions today</span></div>
-    <div class="tile"><b>${d.overall.coveragePct}<small>%</small></b><span>Of all questions tried</span></div>
-    <div class="tile"><b>${chDone}<small> / ${chAll}</small></b><span>Chapters completed</span></div>
-    <div class="tile"><b>${hwOpen}</b><span>Homework to do</span></div>`;
+// ---- The subject picked in the header ----------------------------------------------------
+// Every panel shows one subject at a time (the streak counts all of them). Kept per device.
+
+const SUBJECT_KEY = 'vprepcaa.dashSubject';
+let subject = (() => {
+  try {
+    return localStorage.getItem(SUBJECT_KEY) ?? '';
+  } catch {
+    return '';
+  }
+})();
+
+/** The student's subjects, in the dashboard's order: code, name and colours. @param {any} d */
+function subjectsOf(d) {
+  /** @type {{ code: string, name: string, colour: string, soft: string, short: string }[]} */
+  const out = [];
+  const add = (/** @type {string} */ code, /** @type {string} */ name) => {
+    if (code && !out.some((x) => x.code === code)) out.push({ code, name, ...subjectStyle(code, name), short: tabName(name) });
+  };
+  for (const x of d.subjects) add(x.code, x.name);
+  for (const x of d.daily) add(x.subjectCode, x.subjectName);
+  return out;
 }
 
-let todaySubject = '';
+/** Things for a subject the student hasn't seen: overdue or due-soon homework, new homework,
+ *  and teacher-marked work since they last opened that subject. @param {any} d */
+function notesFor(d, /** @type {string} */ code) {
+  const seenIds = readSeen();
+  /** @type {string[]} */
+  const notes = [];
+  for (const h of d.homework.filter((/** @type {any} */ h) => h.subjectCode === code)) {
+    if (h.state === 'overdue') notes.push(`${h.title} is overdue`);
+    else if (h.canStillSubmit && h.dueAt != null && dayDiff(d.today, dayKey(h.dueAt)) <= 1) notes.push(`${h.title} is ${dueText(h.dueAt, d.today).replace(/^Due/, 'due')}`);
+    else if (h.canStillSubmit && !h.answered && !seenIds.includes(`hw:${h.id}`)) notes.push(`New homework: ${h.title}`);
+    else if (h.state === 'marked' && !seenIds.includes(`mk:${h.id}`)) notes.push(`${h.title} has been marked${h.scorePct != null ? ` (${h.scorePct}%)` : ''}`);
+  }
+  return notes;
+}
+const SEEN_KEY = 'vprepcaa.dashSeen';
+/** @returns {string[]} */
+function readSeen() {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+}
+/** Opening a subject counts as seeing its new and newly marked homework. @param {any} d */
+function markSubjectSeen(d, /** @type {string} */ code) {
+  const ids = new Set(readSeen());
+  for (const h of d.homework.filter((/** @type {any} */ h) => h.subjectCode === code)) {
+    if (h.canStillSubmit) ids.add(`hw:${h.id}`);
+    if (h.state === 'marked') ids.add(`mk:${h.id}`);
+  }
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...ids].slice(-300)));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Subject buttons in the header, each in its subject's colour, with today's daily questions
+ *  as a little progress bar and a red dot when something needs a look. @param {any} d */
+function renderSubjectBar(d) {
+  const bar = /** @type {HTMLElement} */ ($('subject-bar'));
+  const subs = subjectsOf(d);
+  bar.hidden = !subs.length;
+  if (!subs.length) return;
+  bar.innerHTML = subs
+    .map((x) => {
+      const daily = d.daily.find((/** @type {any} */ s) => s.subjectCode === x.code);
+      const pct = daily?.total ? Math.round((100 * daily.done) / daily.total) : 0;
+      const notes = x.code === subject ? [] : notesFor(d, x.code);
+      const dailyText = daily ? (daily.done >= daily.total ? "today's questions done" : `${daily.done} of ${daily.total} of today's questions done`) : 'no daily questions today';
+      const label = `${x.name.replace(/ Units 3&4$/, '')}: ${dailyText}${notes.length ? `. ${notes.join('. ')}` : ''}`;
+      return `<button type="button" role="tab" class="sbtn ${daily && daily.done >= daily.total ? 'full' : ''}" aria-selected="${x.code === subject}" data-sub="${esc(x.code)}" style="--sc:${x.colour};--ss:${x.soft}" title="${esc(label)}" aria-label="${esc(label)}">
+        <span class="sw" aria-hidden="true"></span><span class="nm">${esc(x.short)}</span>${daily ? `<span class="dn" aria-hidden="true">${daily.done}/${daily.total}</span>` : '<span></span>'}
+        <span class="db" aria-hidden="true"><i style="width:${pct}%"></i></span>
+        ${notes.length ? '<span class="dot" aria-hidden="true"></span>' : ''}</button>`;
+    })
+    .join('');
+  bar.querySelectorAll('[data-sub]').forEach((/** @type {any} */ b) =>
+    b.addEventListener('click', () => {
+      if (b.dataset.sub === subject) return;
+      pickSubject(d, b.dataset.sub ?? '');
+    }),
+  );
+}
+
+/** Switches the whole dashboard to one subject. @param {any} d */
+function pickSubject(d, /** @type {string} */ code) {
+  subject = code;
+  try {
+    localStorage.setItem(SUBJECT_KEY, code);
+  } catch {
+    /* ignore */
+  }
+  markSubjectSeen(d, code);
+  const st = subjectsOf(d).find((x) => x.code === code);
+  const dash = /** @type {HTMLElement} */ ($('dash'));
+  dash.style.setProperty('--sc', st?.colour ?? 'var(--accent)');
+  dash.style.setProperty('--ss', st?.soft ?? 'var(--accent-soft)');
+  renderSubjectBar(d);
+  renderToday(d);
+  renderHomework(d);
+  renderProgress(d);
+  renderRecent(d);
+}
+
 /** @param {any} d */
 function renderToday(d) {
   $('today-date').textContent = fmtDay(d.today, { weekday: 'long', day: 'numeric', month: 'long' });
-  if (!d.daily.length) {
-    $('today-tabs').innerHTML = '';
+  const s = d.daily.find((/** @type {any} */ x) => x.subjectCode === subject);
+  if (!s) {
     $('today').innerHTML = emptyState('thinking', `<b>No daily questions yet.</b>They appear once your teacher opens a chapter${d.subjects.length ? '' : ' and you have joined a class'}.`);
     return;
   }
-  // Open on the first subject with questions left (or keep the one the student picked).
-  if (!d.daily.some((/** @type {any} */ s) => s.subjectCode === todaySubject))
-    todaySubject = (d.daily.find((/** @type {any} */ s) => s.done < s.total) ?? d.daily[0]).subjectCode;
-  $('today-tabs').innerHTML =
-    d.daily.length > 1
-      ? `<div class="tabs2" role="tablist" aria-label="Subject">${d.daily
-          .map((/** @type {any} */ s) => `<button type="button" role="tab" aria-selected="${s.subjectCode === todaySubject}" data-sub="${esc(s.subjectCode)}">${esc(tabName(s.subjectName))}<span class="n ${s.done >= s.total ? 'ok' : ''}">${s.done}/${s.total}</span></button>`)
-          .join('')}</div>`
-      : '';
-  $('today-tabs').querySelectorAll('[data-sub]').forEach((/** @type {HTMLElement} */ b) =>
-    b.addEventListener('click', () => {
-      todaySubject = b.dataset.sub ?? '';
-      renderToday(d);
-    }),
-  );
-  const s = d.daily.find((/** @type {any} */ x) => x.subjectCode === todaySubject);
+  const colour = subjectsOf(d).find((x) => x.code === s.subjectCode)?.colour ?? 'var(--green)';
   const left = s.total - s.done;
   const items = s.items
     .map(
@@ -248,7 +336,7 @@ function renderToday(d) {
   const cta = left === 0 ? `<span class="tg good">Done</span>` : `<a class="btn" href="/practice/?mode=daily&amp;subject=${esc(s.subjectCode)}">${s.done ? 'Continue' : 'Start'}</a>`;
   const kinds = [...new Set(s.items.map((/** @type {any} */ i) => i.kind))].map((k) => `<span><span class="tg ${k}">${KIND[k]}</span> ${esc(KIND_HINT[k])}</span>`).join('');
   $('today').innerHTML = `<div class="tset">
-      <div class="ring" role="img" aria-label="${s.done} of ${s.total} done">${ringSVG(s.items.map((/** @type {any} */ i) => i.done))}<div class="c"><b>${left}</b><span>left</span></div></div>
+      <div class="ring" role="img" aria-label="${s.done} of ${s.total} done">${ringSVG(s.items.map((/** @type {any} */ i) => i.done), colour)}<div class="c"><b>${left}</b><span>left</span></div></div>
       <div><div class="nm">${esc(short(s.subjectName))}</div><div class="muted small">${s.total} questions · about ${s.marks} marks · ${left ? `${s.done} done` : 'all done'}</div></div>
       ${cta}</div>
     <ul class="qlist">${items}</ul>
@@ -257,11 +345,12 @@ function renderToday(d) {
 
 /** @param {any} d */
 function renderHomework(d) {
-  const hw = d.homework;
+  const hw = d.homework.filter((/** @type {any} */ h) => !h.subjectCode || h.subjectCode === subject);
+  const others = d.homework.filter((/** @type {any} */ h) => h.subjectCode && h.subjectCode !== subject && h.canStillSubmit).length;
   const open = hw.filter((/** @type {any} */ h) => h.canStillSubmit).length;
   $('hw-count').textContent = hw.length ? `${open} to do` : '';
   if (!hw.length) {
-    $('homework').innerHTML = emptyState('sleepy', "<b>No homework right now.</b>I'm having a nap too. I'll be up when your teacher sets some.");
+    $('homework').innerHTML = emptyState('sleepy', `<b>No homework ${d.homework.length ? 'in this subject' : 'right now'}.</b>${others ? `You have ${others} to do in another subject: pick it up top.` : "I'm having a nap too. I'll be up when your teacher sets some."}`);
     return;
   }
   // To-do first (soonest due), then submitted and marked work.
@@ -288,40 +377,48 @@ function renderHomework(d) {
     .join('');
 }
 
-let chapterSubject = '';
-/** Progress per subject and its chapters, one subject at a time. @param {any} d */
+/** Progress in the picked subject, what the class has covered, and its chapters. @param {any} d */
 function renderProgress(d) {
-  const o = d.overall;
-  $('prog-overall').textContent = d.subjects.length ? `${o.attempted} of ${o.questions} questions tried (${o.coveragePct}%)` : '';
+  const sd = studyDesign(subject);
+  $('cover-open').hidden = !sd;
   if (!d.subjects.length) {
     $('prog-head').innerHTML = '';
     $('chapters').innerHTML = '<div class="empty">Join a class to see your progress.</div>';
     return;
   }
-  if (!d.subjects.some((/** @type {any} */ s) => s.code === chapterSubject)) chapterSubject = d.subjects[0].code;
-  const s = d.subjects.find((/** @type {any} */ x) => x.code === chapterSubject);
-  const tabs =
-    d.subjects.length > 1
-      ? `<div class="tabs2" role="tablist" aria-label="Subject">${d.subjects
-          .map((/** @type {any} */ x) => `<button type="button" role="tab" aria-selected="${x.code === chapterSubject}" data-sub="${esc(x.code)}">${esc(tabName(x.name))}<span class="n">${x.coveragePct}%</span></button>`)
-          .join('')}</div>`
-      : '';
+  const s = d.subjects.find((/** @type {any} */ x) => x.code === subject);
+  if (!s) {
+    $('prog-head').innerHTML = '';
+    $('chapters').innerHTML = '<div class="empty">No chapters for this subject yet.</div>';
+    return;
+  }
   const counts = { completed: 0, in_progress: 0, not_started: 0, locked: 0 };
   for (const c of s.chapters) counts[/** @type {keyof typeof counts} */ (c.status)]++;
   const remaining = s.chapters.length - counts.completed;
-  $('prog-head').innerHTML = tabs;
-  const psum = `<div class="psum ${esc(s.code)}">
-      <span class="ico ${esc(s.code)}">${esc(s.code.replace(/34$/, ''))}</span>
-      <div><div class="l1"><span>${s.attempted} of ${s.questions} questions</span><span>${s.scorePct != null ? `${s.scorePct}% of marks` : 'no marks yet'}</span></div>${bar(s.coveragePct)}</div>
+  const st = subjectStyle(s.code, s.name);
+  // What the class has covered (from the onboarding, or "Update what we've covered").
+  let covered = '';
+  if (sd) {
+    const ticks = getCovered(s.code);
+    const { done, total } = coveredCount(s.code);
+    covered = `<button type="button" class="covsum" id="cover-sum" title="Update what your class has covered">
+        <span class="l1"><span>Covered in class</span><span>${done ? `${done} of ${total} dot points` : 'Not set yet: tap to tick off'}</span></span>
+        <span class="aosbar">${sd
+          .map((a, ai) => {
+            const n = ticks[ai].filter(Boolean).length;
+            return `<span class="a ${n === a.c.length ? 'full' : n ? 'part' : ''}" title="${esc(a.u)} ${esc(a.t)}: ${n} of ${a.c.length}"><i style="width:${Math.round((100 * n) / a.c.length)}%"></i></span>`;
+          })
+          .join('')}</span>
+      </button>`;
+  }
+  $('prog-head').innerHTML = '';
+  const psum = `<div class="psum" style="--sc:${st.colour};--ss:${st.soft}">
+      <span class="ico">${esc(s.code.replace(/34$/, ''))}</span>
+      <div><div class="l1"><span>${s.attempted} of ${s.questions} questions tried</span><span>${s.scorePct != null ? `${s.scorePct}% of marks` : 'no marks yet'}</span></div>${bar(s.coveragePct, st.colour)}</div>
       <div class="l3"><span class="tg good">${counts.completed} chapter${counts.completed === 1 ? '' : 's'} completed</span><span class="tg">${remaining} remaining</span>${counts.in_progress ? `<span class="tg retrieval">${counts.in_progress} in progress</span>` : ''}${counts.locked ? `<span class="tg line">${counts.locked} not open yet</span>` : ''}${s.fixDue ? `<span class="tg fix">${s.fixDue} to fix</span>` : ''}</div>
       ${s.weakTypes?.length ? `<div class="l3"><span class="muted small" style="align-self:center">Work on:</span>${s.weakTypes.map((/** @type {any} */ t) => `<a class="nt nc-${esc(t.colour)}" style="text-decoration:none" href="/bank/?subject=${esc(s.code)}&amp;type=${encodeURIComponent(t.id)}" title="${t.mastery}% mastery over ${t.attempts} answers">${esc(t.name)} · ${t.mastery}%</a>`).join('')}</div>` : ''}
+      ${covered}
     </div>`;
-  $('prog-head').querySelectorAll('[data-sub]').forEach((/** @type {HTMLElement} */ b) =>
-    b.addEventListener('click', () => {
-      chapterSubject = b.dataset.sub ?? '';
-      renderProgress(d);
-    }),
-  );
   const rows = s.chapters
     .map((/** @type {any} */ c, /** @type {number} */ i) => {
       const icon = c.status === 'completed' ? TICK : c.status === 'locked' ? LOCK : String(i + 1);
@@ -337,6 +434,102 @@ function renderProgress(d) {
     })
     .join('');
   $('chapters').innerHTML = psum + (rows ? `<div class="chlist">${rows}</div>` : '<div class="empty">Chapters appear here once questions are added for this subject.</div>');
+  document.getElementById('cover-sum')?.addEventListener('click', () => openCover(s.code, s.name));
+}
+
+// ---- "What we've covered": the onboarding's study design checklist, in a dialog -------------
+
+/** @type {boolean[][]} */
+let coverTicks = [];
+let coverCode = '';
+
+function openCover(/** @type {string} */ code, /** @type {string} */ name) {
+  const sd = studyDesign(code);
+  if (!sd) return;
+  coverCode = code;
+  coverTicks = getCovered(code);
+  const st = subjectStyle(code, name);
+  const dlg = /** @type {HTMLDialogElement} */ ($('cover-dialog'));
+  dlg.style.setProperty('--sc', st.colour);
+  dlg.style.setProperty('--ss', st.soft);
+  $('cover-sub').textContent = short(name);
+  // Open the first area that isn't finished.
+  const first = coverTicks.findIndex((a) => !a.every(Boolean));
+  renderCover(first === -1 ? 0 : first);
+  dlg.showModal();
+}
+
+function renderCover(/** @type {number} */ open) {
+  const sd = studyDesign(coverCode) ?? [];
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>';
+  let prevFull = true;
+  $('cover-path').innerHTML =
+    `<div class="cstep cap lout"><span class="cn">${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>'}</span><b>Start</b></div>` +
+    sd
+      .map((a, ai) => {
+        const n = coverTicks[ai].filter(Boolean).length;
+        const full = n === a.c.length;
+        const lin = prevFull;
+        prevFull = full;
+        return `<div class="cstep aos ${full ? 'full' : n ? 'part' : ''} ${ai === open ? 'open' : ''} ${lin ? 'lin' : ''} ${full ? 'lout' : ''}" data-a="${ai}">
+          <div class="chead">
+            <button type="button" class="cn all" data-all="${ai}" aria-pressed="${full}" title="${full ? 'Untick all of' : 'Tick all of'} ${esc(a.t)}">${full ? CHECK : `<span>${ai + 1}</span>`}</button>
+            <button type="button" class="ctitle" data-open="${ai}" aria-expanded="${ai === open}"><span class="u">${esc(a.u)}</span><b>${esc(a.t)}</b><span class="cnt"><i style="width:${Math.round((100 * n) / a.c.length)}%"></i></span><small>${full ? 'All done' : `${n} of ${a.c.length}`}</small></button>
+          </div>
+          <div class="cdrop">${a.c
+            .map((x, ci) => `<button type="button" class="ci ${coverTicks[ai][ci] ? 'on' : ''}" data-ci="${ai}:${ci}" aria-pressed="${coverTicks[ai][ci]}"><span class="bx">${CHECK}</span><span>${esc(x)}</span></button>`)
+            .join('')}</div>
+        </div>`;
+      })
+      .join('') +
+    `<div class="cstep cap end ${prevFull ? 'lin done' : ''}"><span class="cn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg></span><b>Ready for exams</b></div>`;
+  const flat = coverTicks.flat();
+  const done = flat.filter(Boolean).length;
+  const pct = Math.round((100 * done) / Math.max(1, flat.length));
+  const left = flat.length - done;
+  const line = done === 0 ? "Just starting out? Perfect, we'll go step by step."
+    : pct < 50 ? `${done} dot point${done > 1 ? 's' : ''} down! Keep ticking as your class moves on.`
+    : pct < 100 ? `${pct}% covered. ${left} to go until exam-ready!`
+    : 'Everything’s covered. Exam mode unlocked!';
+  $('cover-wattle').innerHTML = `${wattleImg(done === 0 ? 'checklist' : pct === 100 ? 'cheer' : 'happy')}<p class="say">${esc(line)}</p>`;
+}
+
+function setupCover() {
+  const dlg = /** @type {HTMLDialogElement} */ ($('cover-dialog'));
+  const openAt = () => Number(/** @type {HTMLElement | null} */ ($('cover-path').querySelector('.cstep.open'))?.dataset.a ?? -1);
+  $('cover-path').addEventListener('click', (/** @type {any} */ e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.open != null) {
+      const ai = Number(b.dataset.open);
+      renderCover(openAt() === ai ? -1 : ai);
+    } else if (b.dataset.all != null) {
+      const ai = Number(b.dataset.all);
+      const full = coverTicks[ai].every(Boolean);
+      coverTicks[ai] = coverTicks[ai].map(() => !full);
+      renderCover(ai);
+    } else if (b.dataset.ci) {
+      const [ai, ci] = b.dataset.ci.split(':').map(Number);
+      coverTicks[ai][ci] = !coverTicks[ai][ci];
+      renderCover(ai);
+    }
+    /** @type {HTMLElement | null} */ ($('cover-path').querySelector(`[data-${b.dataset.ci ? 'ci' : b.dataset.all != null ? 'all' : 'open'}="${b.dataset.ci ?? b.dataset.all ?? b.dataset.open}"]`))?.focus();
+  });
+  const close = () => dlg.close();
+  $('cover-x').addEventListener('click', close);
+  $('cover-cancel').addEventListener('click', close);
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
+  $('cover-form').addEventListener('submit', (/** @type {SubmitEvent} */ e) => {
+    e.preventDefault();
+    setCovered(coverCode, coverTicks);
+    dlg.close();
+    if (dashData) renderProgress(dashData);
+    showBanner("Saved what you've covered.");
+  });
+  $('cover-open').addEventListener('click', () => {
+    const s = dashData && subjectsOf(dashData).find((x) => x.code === subject);
+    if (s) openCover(s.code, s.name);
+  });
 }
 
 /** @param {any} d */
@@ -361,14 +554,17 @@ function renderStreak(d) {
 
 /** @param {any} d */
 function renderRecent(d) {
-  if (!d.recent.length) {
-    $('recent').innerHTML = emptyState('wave', '<b>Nothing here yet.</b>Your results land here after you answer a few questions.');
+  const recent = d.recent.filter((/** @type {any} */ r) => !r.subjectCode || r.subjectCode === subject);
+  const st = subjectsOf(d).find((x) => x.code === subject);
+  $('recent-sub').textContent = st ? st.short : '';
+  if (!recent.length) {
+    $('recent').innerHTML = emptyState('wave', `<b>Nothing here yet.</b>Your ${st && d.recent.length ? `${esc(st.short)} ` : ''}results land here after you answer a few questions.`);
     return;
   }
-  $('recent').innerHTML = d.recent
+  $('recent').innerHTML = recent
     .map(
       (/** @type {any} */ r) => `<div class="res">
-      <div><div class="t">${esc(r.title)}${r.subjectCode ? `<span class="tg line">${esc(r.subjectCode)}</span>` : ''}${r.markedByTeacher ? '<span class="tg dark">Teacher marked</span>' : ''}</div>
+      <div><div class="t">${esc(r.title)}${r.markedByTeacher ? '<span class="tg dark">Teacher marked</span>' : ''}</div>
         <div class="m">${esc(relDay(r.date, d.today).replace(/^./, (c) => c.toUpperCase()))} · ${r.questions} question${r.questions === 1 ? '' : 's'}${r.refs?.length ? ` · ${esc(r.refs.slice(0, 2).join(', '))}${r.questions > 2 ? '…' : ''}` : ''}</div></div>
       <div class="score ${scoreClass(r.pct)}">${r.pct ?? '–'}%<small>${r.marks}/${r.outOf}</small></div>
       ${r.feedback ? `<div class="fb">“${esc(r.feedback)}”</div>` : ''}</div>`,
@@ -390,15 +586,19 @@ function watchScroll() {
   });
 }
 
+/** @type {any} */
+let dashData = null;
+
 /** @param {any} d @param {any} me */
 function renderDashboard(d, me) {
+  dashData = d;
+  // Keep the subject picked last time; else the first with daily questions left.
+  const subs = subjectsOf(d);
+  if (!subs.some((x) => x.code === subject)) subject = (d.daily.find((/** @type {any} */ s) => s.done < s.total)?.subjectCode ?? subs[0]?.code ?? '');
+  if (!hasCovered() && hasOldOnboarding()) listSubjects().then((all) => { coveredFrom(all); if (dashData) renderProgress(dashData); }).catch(() => {});
   renderHero(d, me);
-  renderTiles(d);
-  renderToday(d);
-  renderHomework(d);
   renderStreak(d);
-  renderProgress(d);
-  renderRecent(d);
+  pickSubject(d, subject);
   watchScroll();
   // One bubble at a time: a milestone cheer replaces the hero's line.
   if (wattleMilestone(d)) {
@@ -483,6 +683,7 @@ function addClassesButton(label = 'My classes') {
 
 /** @type {any} */
 let me = null;
+let coverReady = false;
 
 async function refresh() {
   me = DEMO ? demoMe : DEMO_STUDENT ? demoStudentMe : await getMe();
@@ -512,6 +713,10 @@ async function refresh() {
     $('dash').hidden = false;
     document.body.classList.add('app');
     addClassesButton();
+    if (!coverReady) {
+      coverReady = true;
+      setupCover();
+    }
     try {
       const d = DEMO_STUDENT ? demoDashboard() : await getDashboard();
       if (d) renderDashboard(d, me);

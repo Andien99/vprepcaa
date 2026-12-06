@@ -7,7 +7,7 @@ import { makeJoinCookie, clearJoinCookie, readJoinCode } from '../../lib/join-co
 import { buildDashboard } from '../../lib/dashboard.js';
 import { buildClassOverview, buildStudentStats } from '../../lib/teacher.js';
 import { listHomework, getHomework, createHomework, updateHomework, removeHomework } from '../../lib/homework.js';
-import { buildSession, questionAccess, getSolution, recordAttempt, submitHomework, PracticeError } from '../../lib/practice.js';
+import { buildSession, questionAccess, getSolution, recordAttempt, submitHomework, similarQuestion, PracticeError } from '../../lib/practice.js';
 import { getProfile, saveProfile, claimInvites, listInvites, addInvites, removeInvite, ProfileError } from '../../lib/profile.js';
 import { listReference, referenceIds, addItem, updateItem, removeItem, saveWorking, getWorking, saveSettings, ReferenceError } from '../../lib/reference.js';
 import { bankSubjects, bankMeta, bankQuestions, setStar, updateQuestion, saveSolution, saveImage, createPaper, createQuestion, createType, updateType, mergeType, updateArea, BankError } from '../../lib/bank.js';
@@ -137,6 +137,17 @@ v1.get(
   practice(async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return getSolution(c.env, c.var.user, c.req.param('id'));
+  }),
+);
+
+/** Another question like this one (same question type, topic or study area): "Try a similar question". */
+v1.get(
+  '/questions/:id/similar',
+  requireUser,
+  practice(async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const exclude = String(c.req.query('exclude') ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 50);
+    return similarQuestion(c.env.DB, c.var.user, c.req.param('id'), exclude);
   }),
 );
 
