@@ -1,20 +1,29 @@
-/* Bound reference (/reference/): the student's questions on the left, a print preview on
-   the right. Pages are laid out at their real size (A4 or A5, in mm) and scaled down to
+/* Bound reference (/reference/): print settings and the student's questions in a panel on
+   the left, the print preview filling the rest of the screen on the right. Pages are laid out at their real size (A4 or A5, in mm) and scaled down to
    fit the preview, so what prints is exactly what's shown. Needs site.css and dashboard.css. */
 
+main.rf-main { max-width: none; padding: 16px 20px 24px; }
 .rf { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1000px) { .rf { grid-template-columns: 330px minmax(0, 1fr); align-items: start; } }
+@media (min-width: 1000px) { .rf { grid-template-columns: 340px minmax(0, 1fr); align-items: start; } }
+@media (min-width: 1500px) { .rf { grid-template-columns: 370px minmax(0, 1fr); } }
 .rf .card { margin: 0; }
 .rf .grow { flex: 1; }
-.rf-list { padding: 0; overflow: hidden; }
-@media (min-width: 1000px) { .rf-list { position: sticky; top: 76px; max-height: calc(100vh - 92px); display: flex; flex-direction: column; } }
+.rf-side { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.rf-set, .rf-list { padding: 0; overflow: hidden; }
+/* Monitor: the left panel and the preview each fill the screen and scroll inside themselves */
+@media (min-width: 1000px) {
+  .rf-side { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; padding: 2px 8px 10px; margin: -2px -8px 0; }
+  .rf-preview { height: calc(100vh - 92px); position: sticky; top: 76px; }
+  .rf-pages { flex: 1; max-height: none !important; }
+}
 .rf-head { padding: 16px 18px 12px; border-bottom: 1px solid var(--rule); }
 .rf-head h1 { font-size: 1.35rem; margin: 0; }
 .rf-subjects { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .rf-subjects a { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--rule); border-radius: 10px; padding: 4px 10px; font-weight: 650; font-size: .88rem; color: var(--ink-2); text-decoration: none; min-height: 34px; }
 .rf-subjects a[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
 .rf-rule { margin: 8px 0 0; }
-.rf-items { flex: 1; overflow-y: auto; padding: 4px 18px 16px; scrollbar-width: thin; }
+.rf-lh { font-size: 1.05rem; margin: 0; padding: 14px 18px 0; }
+.rf-items { padding: 0 18px 16px; }
 .rf-sec { display: flex; align-items: center; gap: 8px; font-family: var(--f-display); font-size: .85rem; font-weight: 700; color: var(--ink-soft); margin: 14px 0 6px; }
 .rf-sec i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .rf-sec span { margin-left: auto; font-weight: 500; color: var(--ink-3); }
@@ -32,10 +41,11 @@
 .rf-empty { margin-top: 16px; }
 
 .rf-preview { padding: 0; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-.rf-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 16px 10px; border-bottom: 1px solid var(--rule); }
-.rf-controls .lab { font-size: .82rem; font-weight: 650; color: var(--ink-3); margin-right: -8px; }
-.rf-seg { display: inline-flex; background: var(--soft); border-radius: 11px; padding: 3px; }
-.rf-seg button { border: 0; background: none; padding: 6px 12px; border-radius: 8px; font: inherit; font-size: .88rem; font-weight: 650; color: var(--ink-2); cursor: pointer; min-height: 34px; }
+.rf-controls { display: grid; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--rule); }
+.rf-grp { display: grid; gap: 6px; min-width: 0; }
+.rf-controls .lab { font-size: .78rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
+.rf-seg { display: flex; background: var(--soft); border-radius: 11px; padding: 3px; }
+.rf-seg button { flex: 1 1 auto; white-space: nowrap; border: 0; background: none; padding: 6px 4px; border-radius: 8px; font: inherit; font-size: .82rem; font-weight: 650; color: var(--ink-2); cursor: pointer; min-height: 34px; }
 .rf-seg button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(20, 36, 58, .15); }
 .rf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .rf-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--rule); background: #fff; font: inherit; font-size: .86rem; font-weight: 650; color: var(--ink-2); cursor: pointer; }
@@ -43,13 +53,15 @@
 .rf-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
 .rf-chip[aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); }
 .rf-chip:disabled { opacity: .5; cursor: not-allowed; }
-.rf-size { display: inline-flex; align-items: center; gap: 10px; }
-.rf-size input { width: 150px; accent-color: var(--accent); }
+.rf-size { display: flex; align-items: center; gap: 10px; }
+.rf-size input { flex: 1; min-width: 0; min-height: 0; padding: 0; margin: 0; accent-color: var(--accent); }
 .rf-size output { font-weight: 700; font-size: .9rem; min-width: 3em; font-variant-numeric: tabular-nums; }
 .rf-size button { border: 0; background: var(--soft); border-radius: 8px; padding: 4px 9px; font: inherit; font-size: .82rem; font-weight: 650; color: var(--ink-2); cursor: pointer; }
-.rf-pages { background: var(--grid); padding: 18px; overflow: auto; min-height: 420px; max-height: calc(100vh - 210px); position: relative; }
+.rf-print { display: grid; gap: 6px; padding: 14px 18px 16px; }
+.rf-print .btn { width: 100%; }
+.rf-pages { background: var(--grid); padding: 18px; overflow: auto; min-height: 420px; max-height: calc(100vh - 140px); position: relative; }
 .rf-zoom { zoom: var(--z, .5); display: flex; flex-wrap: wrap; gap: 32px; align-content: flex-start; }
-.rf-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--rule); }
+.rf-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 9px 16px; border-top: 1px solid var(--rule); }
 .rf-busy { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); font-weight: 650; background: rgba(238, 242, 244, .7); }
 
 /* ---- Pages, at real size ------------------------------------------------------------ */
@@ -144,10 +156,10 @@
 /* Printing: only the pages, at their real size, one per sheet */
 @media print {
   body { background: #fff; }
-  .site-header, .rf-list, .rf-controls, .rf-foot, #banner, .rf-busy { display: none !important; }
+  .site-header, .rf-side, .rf-foot, #banner, .rf-busy { display: none !important; }
   main.wide { max-width: none; padding: 0; margin: 0; }
   .rf { display: block; }
-  .rf-preview { border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
+  .rf-preview { border: 0; box-shadow: none; border-radius: 0; overflow: visible; height: auto !important; position: static !important; }
   .rf-pages { background: none; padding: 0; overflow: visible; max-height: none; }
   .rf-zoom { zoom: 1 !important; display: block; }
   .pg { box-shadow: none; break-after: page; margin: 0; }

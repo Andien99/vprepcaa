@@ -232,7 +232,7 @@ html:not(.wattle-alpha) .hero-wattle .stage { background: #fff; border-radius: 5
   body.app .pr.finished .fbody { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
   body.app .qcard, body.app .acard { min-height: 0; overflow: hidden; }
   body.app .qcard { overflow-y: auto; scrollbar-width: thin; }
-  body.app .qimg { flex: 1 1 auto; min-height: 0; }
+  body.app .qcard .qimg { flex: 1 1 auto; min-height: 0; } /* practice only: the bank drawer loads this file too */
   body.app .acard .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 }
 /* Smaller windows: the action bar sticks to the bottom of the screen */
