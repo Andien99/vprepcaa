@@ -3,10 +3,10 @@
 // recent results, and joining another class. Teachers and admins: the teacher
 // dashboard for their classes (teacher.js), with classes and create-class in a dialog.
 // Previews (no sign-in there) can show the teacher dashboard with made-up students: ?demo=teacher
-import { getMe, getDashboard, signOut, finishJoin, joinClass, listSubjects, createClass, normaliseCode, welcomeUrl, getInvites, addInvites, removeInvite, getClassOverview } from './api/client.js';
+import { getMe, getDashboard, signOut, finishJoin, joinClass, listSubjects, createClass, normaliseCode, welcomeUrl, getInvites, addInvites, removeInvite, getClassOverview, getStudentStats } from './api/client.js';
 import { renderAccountNav } from './header.js';
 import { mountTeacherDashboard } from './teacher.js';
-import { demoAllowed, demoMe, demoOverview, demoRoster } from './demo-teacher.js';
+import { demoAllowed, demoMe, demoOverview, demoRoster, demoStudentStats } from './demo-teacher.js';
 import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
 import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
 
@@ -531,6 +531,12 @@ async function refresh() {
         if (DEMO) return demoOverview(id);
         const d = await getClassOverview(id);
         if (!d) throw new Error('overview failed');
+        return d;
+      },
+      loadStudent: async (classId, studentId) => {
+        if (DEMO) return demoStudentStats(classId, studentId);
+        const d = await getStudentStats(classId, studentId);
+        if (!d) throw new Error('student stats failed');
         return d;
       },
       onRoster: (cls) => openRoster(cls),

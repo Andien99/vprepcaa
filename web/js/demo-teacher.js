@@ -231,3 +231,101 @@ export function demoBank(/** @type {string} */ subjectCode) {
       }
   return { chapters, questions };
 }
+
+/** One made-up student's stats, in the shape GET /api/v1/classes/:id/students/:studentId returns. */
+export function demoStudentStats(/** @type {string} */ classId, /** @type {string} */ studentId, now = Date.now()) {
+  const o = demoOverview(classId, now);
+  const st = o.students.find((x) => x.id === studentId) ?? o.students[0];
+  const cls = demoMe.classes.find((c) => c.id === o.class.id) ?? demoMe.classes[0];
+  const r = rng(`${cls.id}-${st.id}`);
+  const topics = TOPICS[cls.subjectCode];
+  const bank = demoBank(cls.subjectCode).questions;
+  const skill = ((st.marksPct ?? 55) - 60) / 100;
+  const tried = Math.max(st.lastActiveAt ? 4 : 0, Math.round((bank.length * st.coveragePct) / 100));
+  const pool = [...bank].sort(() => r() - 0.5).slice(0, tried);
+  const calDays = Array.from({ length: 70 }, (_, i) => ymd(now - (69 - i) * DAY));
+  // Older weeks look like the last fortnight, a bit quieter.
+  const older = Array.from({ length: 56 }, () => (st.activity.some((n) => n) || st.daysQuiet < 30 ? (r() < 0.45 ? 1 + Math.floor(r() * 5) : 0) : 0));
+  const perDay = [...older, ...st.activity];
+  /** @type {any[]} */ const attempts = [];
+  perDay.forEach((n, d) => {
+    for (let k = 0; k < n; k++) {
+      const q = pool.length ? pool[Math.floor(r() * pool.length)] : null;
+      if (!q) break;
+      const t = topics.find((x) => `demo-tp-${x.code}` === q.topicId) ?? topics[0];
+      const p = Math.max(0.05, Math.min(0.98, t.base + skill + (r() - 0.5) * 0.35 + d / 700));
+      const got = Math.max(0, Math.min(q.marks, Math.round(q.marks * p * (0.6 + r() * 0.8))));
+      attempts.push({ q, t, got, of: q.marks, at: now - (69 - d) * DAY - Math.floor(r() * 10) * 3600_000, solutionViewed: r() < 0.18, source: r() < 0.6 ? 'Daily questions' : r() < 0.5 ? 'Topic practice' : r() < 0.6 ? 'Fix list' : 'Homework' });
+    }
+  });
+  attempts.sort((a, b) => b.at - a.at);
+  /** @type {Map<string, any>} */ const byQ = new Map();
+  for (const a of attempts) {
+    const x = byQ.get(a.q.id);
+    if (x) { x.attempts++; x.best = Math.max(x.best, a.got); if (a.solutionViewed) x.solutionViewed = true; continue; }
+    byQ.set(a.q.id, { id: a.q.id, ref: a.q.name, format: a.q.format, topic: a.t.title, topicCode: a.t.code, got: a.got, of: a.of, best: a.got, attempts: 1, lastAt: a.at, firstAt: a.at, solutionViewed: a.solutionViewed, statePct: a.q.statePct });
+  }
+  const questions = [...byQ.values()].map((q) => ({ ...q, result: q.got >= q.of ? 'right' : q.got > 0 ? 'partly' : 'wrong', onFixList: q.got < q.of && r() < 0.6 }));
+  const results = { right: 0, partly: 0, wrong: 0 };
+  for (const q of questions) results[/** @type {'right'|'partly'|'wrong'} */ (q.result)]++;
+  const classPct = new Map(o.topics.map((t) => [t.code, t.pct]));
+  const topicRows = topics
+    .map((t) => {
+      const as = attempts.filter((a) => a.t.code === t.code);
+      const got = as.reduce((n, a) => n + a.got, 0);
+      const of = as.reduce((n, a) => n + a.of, 0);
+      return { id: t.code, code: t.code, title: t.title, pct: of ? Math.round((100 * got) / of) : null, classPct: classPct.get(t.code) ?? null, answers: as.length, questions: new Set(as.map((a) => a.q.id)).size, notRight: questions.filter((q) => q.topicCode === t.code && q.result !== 'right').length };
+    })
+    .filter((t) => t.answers)
+    .sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101));
+  const chapterTitles = [...new Set(topics.map((t) => t.chapter))];
+  const chapters = chapterTitles.map((title, i) => {
+    const codes = topics.filter((t) => t.chapter === title).map((t) => t.code);
+    const total = bank.filter((q) => codes.some((c) => q.topicId === `demo-tp-${c}`)).length * 6;
+    return { id: `demo-ch${i}`, code: String(i + 1), title, tried: questions.filter((q) => codes.includes(q.topicCode)).length, total };
+  });
+  const got = attempts.reduce((n, a) => n + a.got, 0);
+  const of = attempts.reduce((n, a) => n + a.of, 0);
+  const bySource = /** @type {Record<string, number>} */ ({});
+  for (const a of attempts) bySource[a.source] = (bySource[a.source] ?? 0) + 1;
+  let best = 0, run = 0;
+  for (const n of perDay) { run = n ? run + 1 : 0; best = Math.max(best, run); }
+  const hwDefs = o.homework;
+  const homework = hwDefs.map((h, j) => {
+    const done = j < st.homework.done || (st.homework.done && j === 0);
+    const past = h.dueAt < now;
+    return { id: h.id, title: h.title, dueAt: h.dueAt, questions: h.questions, state: done ? (r() < 0.4 ? 'to_mark' : 'marked') : past ? 'missing' : r() < 0.5 ? 'started' : 'not_started', late: done && past && r() < 0.2, pct: done ? Math.round(Math.max(20, Math.min(100, (st.marksPct ?? 60) + (r() - 0.5) * 20))) : null };
+  }).map((h) => (h.state === 'to_mark' ? { ...h, pct: null } : h));
+  return {
+    today: o.today,
+    class: { id: cls.id, name: cls.name, subjectCode: cls.subjectCode, subjectName: cls.subjectName },
+    student: { id: st.id, name: st.name, email: st.email, image: null, yearLevel: st.yearLevel, status: st.status, joinedAt: now - 60 * DAY },
+    summary: {
+      tried: questions.length,
+      totalQuestions: chapters.reduce((n, c) => n + c.total, 0),
+      coveragePct: st.coveragePct,
+      answers: attempts.length,
+      marksPct: of ? Math.round((100 * got) / of) : null,
+      results,
+      fixCount: questions.filter((q) => q.onFixList).length,
+      streak: st.streak,
+      bestStreak: Math.max(best, st.streak),
+      daysActive: perDay.filter(Boolean).length,
+      lastActiveAt: st.lastActiveAt,
+      solutionViews: attempts.filter((a) => a.solutionViewed).length,
+      medianSeconds: attempts.length ? 150 + Math.floor(r() * 200) : null,
+      bySource,
+    },
+    topics: topicRows,
+    chapters,
+    calendar: calDays.map((d, i) => ({ date: d, answers: perDay[i] })),
+    weeks: Array.from({ length: 10 }, (_, w) => {
+      const as = attempts.filter((a) => a.at >= now - (70 - w * 7) * DAY && a.at < now - (63 - w * 7) * DAY);
+      const g = as.reduce((n, a) => n + a.got, 0);
+      const f = as.reduce((n, a) => n + a.of, 0);
+      return { start: calDays[w * 7], answers: as.length, pct: f ? Math.round((100 * g) / f) : null };
+    }),
+    questions,
+    homework,
+  };
+}

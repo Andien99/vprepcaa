@@ -1,6 +1,8 @@
 // Teacher dashboard (/student/ for teachers): one class at a glance.
 // Renders GET /api/v1/classes/:id/overview (or the demo data on previews) into #teacher-area.
 
+import { renderStudentStats, wireStudentStats } from './teacher-student.js';
+
 const TZ = 'Australia/Melbourne';
 const esc = (/** @type {unknown} */ s) => String(s ?? '').replace(/[&<>"']/g, (c) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /** What to call someone: first name, or the whole name when it starts with a title (Ms Rivera). */
@@ -53,6 +55,7 @@ const FILTERS = /** @type {Record<string, { label: string, fn: (s: any) => boole
  *   me: any,
  *   classes: any[],
  *   load: (classId: string) => Promise<any>,
+ *   loadStudent?: (classId: string, studentId: string) => Promise<any>,
  *   onRoster: (cls: any) => void,
  *   onManage: () => void,
  *   demo?: boolean,
@@ -103,7 +106,8 @@ export function mountTeacherDashboard(opts) {
           <div id="td-recent" class="td-recent"></div>
         </section>
       </div>
-    </div>`;
+    </div>
+    <dialog class="sheet-dialog td-sd" id="td-sd" aria-labelledby="sd-h"><div class="sd" id="td-sd-body"></div></dialog>`;
 
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (root.querySelector(`#${id}`));
 
@@ -177,9 +181,9 @@ export function mountTeacherDashboard(opts) {
             const f = s.flag ? FLAG[s.flag] : null;
             const mk = s.marksPct == null ? '<span class="faint">–</span>' : `<span class="score ${s.marksPct >= 75 ? 'good' : s.marksPct >= 50 ? 'part' : 'bad'}">${s.marksPct}%</span>`;
             const hw = s.homework.total ? `<span class="${s.homework.overdue ? 'hw-late' : ''}">${s.homework.done}/${s.homework.total}</span>` : '<span class="faint">–</span>';
-            return `<tr class="${s.status === 'suspended' ? 'off' : ''}">
+            return `<tr class="${s.status === 'suspended' ? 'off' : ''}${opts.loadStudent ? ' open' : ''}" data-sid="${esc(s.id)}">
               <td><div class="who"><span class="av">${s.image ? `<img src="${esc(s.image)}" alt="" referrerpolicy="no-referrer">` : esc(initials(s.name))}</span>
-                <span class="nm"><span class="l1"><b>${esc(s.name)}</b>${f ? `<span class="tg ${f.cls}">${f.label}</span>` : ''}</span><span>${s.yearLevel ? `Year ${s.yearLevel} · ` : ''}${s.lastActiveAt ? `Active ${esc(ago(s.lastActiveAt).toLowerCase())}` : 'Not started yet'}${s.streak >= 2 ? ` · 🔥 ${s.streak} days` : ''}</span></span></div></td>
+                <span class="nm"><span class="l1">${opts.loadStudent ? `<button type="button" class="sn" data-sid="${esc(s.id)}" aria-label="Open ${esc(s.name)}'s stats">${esc(s.name)}</button>` : `<b>${esc(s.name)}</b>`}${f ? `<span class="tg ${f.cls}">${f.label}</span>` : ''}</span><span>${s.yearLevel ? `Year ${s.yearLevel} · ` : ''}${s.lastActiveAt ? `Active ${esc(ago(s.lastActiveAt).toLowerCase())}` : 'Not started yet'}${s.streak >= 2 ? ` · 🔥 ${s.streak} days` : ''}</span></span></div></td>
               <td>${strip(s.activity, dates)}</td>
               <td class="r num">${s.week}</td>
               <td class="r">${mk}</td>
@@ -307,6 +311,40 @@ export function mountTeacherDashboard(opts) {
   $('td-q').addEventListener('input', (e) => {
     state.q = /** @type {HTMLInputElement} */ (e.target).value;
     renderStudents();
+  });
+
+  // Clicking a student opens their stats.
+  let openSeq = 0;
+  async function openStudent(/** @type {string} */ id) {
+    if (!opts.loadStudent) return;
+    const dlg = /** @type {HTMLDialogElement} */ ($('td-sd'));
+    const body = $('td-sd-body');
+    const row = state.data?.students.find((/** @type {any} */ x) => x.id === id);
+    const seq = ++openSeq;
+    body.innerHTML = `<header class="sd-head"><span class="av">${esc(initials(row?.name ?? ''))}</span><div class="who"><span class="eyebrow">Loading</span><h2 id="sd-h">${esc(row?.name ?? 'Student')}</h2></div><button type="button" class="sd-x" id="sd-close" aria-label="Close">×</button></header><div class="skel" style="min-height:420px;margin-top:14px"></div>`;
+    body.querySelector('#sd-close')?.addEventListener('click', () => dlg.close());
+    if (!dlg.open) dlg.showModal();
+    try {
+      const d = await opts.loadStudent(state.classId, id);
+      if (seq !== openSeq) return;
+      body.innerHTML = renderStudentStats(d, { flag: row?.flag ? FLAG[row.flag] : null });
+      wireStudentStats(body);
+    } catch {
+      if (seq !== openSeq) return;
+      body.insertAdjacentHTML('beforeend', '<div class="banner banner-error">Their stats could not load. Try again.</div>');
+      body.querySelector('.skel')?.remove();
+    }
+    body.querySelector('#sd-close')?.addEventListener('click', () => dlg.close());
+  }
+  $('td-rows').addEventListener('click', (e) => {
+    const t = /** @type {HTMLElement} */ (e.target);
+    if (t.closest('a, input, select')) return;
+    const tr = /** @type {HTMLElement | null} */ (t.closest('[data-sid]'));
+    if (tr?.dataset.sid) openStudent(tr.dataset.sid);
+  });
+  $('td-sd').addEventListener('click', (e) => {
+    // Click on the backdrop closes.
+    if (e.target === e.currentTarget) /** @type {HTMLDialogElement} */ ($('td-sd')).close();
   });
 
   if (state.classId) select(state.classId);

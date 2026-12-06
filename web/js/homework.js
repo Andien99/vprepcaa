@@ -296,8 +296,10 @@ async function save(/** @type {boolean} */ draft) {
     const i = demoStore.findIndex((x) => x.id === row.id);
     if (i >= 0) demoStore[i] = row;
     else demoStore.unshift(row);
-    toast(draft ? 'Draft saved (preview only).' : `${editing ? 'Saved' : 'Assigned'} to ${cls.name} (preview only, nothing is saved).`);
+    const assigned = !draft && (!editing || publish);
+    if (!assigned) toast(draft ? 'Draft saved (preview only).' : 'Saved (preview only, nothing is saved).');
     await loadClass(cls.id);
+    if (assigned) showAssigned(row);
     return;
   }
   const res = editing
@@ -308,9 +310,37 @@ async function save(/** @type {boolean} */ draft) {
     msg.textContent = ERR[res.data.error] ?? 'Could not save the homework. Try again.';
     return;
   }
-  toast(draft ? 'Draft saved.' : editing && !publish ? 'Homework saved.' : `Assigned to ${cls.name}. Students see it on their dashboard now.`);
+  const assigned = !draft && (!editing || publish);
+  const total = picked.reduce((n, id) => n + (byId.get(id)?.marks ?? 0), 0);
+  const row = { ...body, id: res.data?.homework?.id ?? editing?.id ?? '', questions: picked.length, marks: total };
+  if (!assigned) toast(draft ? 'Draft saved.' : 'Homework saved.');
   F.q = '';
   await loadClass(cls.id);
+  if (assigned) showAssigned(row);
+}
+
+/** After "Assign to class": a confirmation screen with the choice to stay or go back to the dashboard. */
+function showAssigned(/** @type {any} */ h) {
+  const n = cls.studentCount ?? list.find((x) => x.id === h.id)?.students ?? null;
+  $('assigned-body').innerHTML = `
+    <div class="hwb-done-mark" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+    <p class="hwb-done-eyebrow">${DEMO ? 'Preview: nothing was saved' : 'Homework assigned'}</p>
+    <h2 id="assigned-h">Assigned to <em>${esc(cls.name)}</em></h2>
+    <p class="muted">${n != null ? `${n} student${n === 1 ? '' : 's'} can see it on their dashboard now.` : 'Your students can see it on their dashboard now.'}</p>
+    <dl class="hwb-done-sum">
+      <div><dt>Homework</dt><dd>${esc(h.title)}</dd></div>
+      <div><dt>Due</dt><dd>${h.dueAt ? esc(dueFmt.format(new Date(h.dueAt))) : 'No due date'}</dd></div>
+      <div><dt>Questions</dt><dd>${h.questions} question${h.questions === 1 ? '' : 's'} · ${h.marks} mark${h.marks === 1 ? '' : 's'}</dd></div>
+      <div><dt>Solutions</dt><dd>${({ after_submit: 'After hand-in', after_due: 'After the due date', never: 'Hidden' })[/** @type {'after_submit'|'after_due'|'never'} */ (h.solutionsVisibility)] ?? 'After hand-in'}</dd></div>
+    </dl>
+    <div class="hwb-done-acts">
+      <a class="btn" href="/student/${DEMO ? '?demo=teacher' : ''}" id="assigned-dash">Return to dashboard</a>
+      <button type="button" class="btn btn-secondary" id="assigned-stay">Stay and set more homework</button>
+    </div>`;
+  const dlg = /** @type {HTMLDialogElement} */ ($('assigned'));
+  dlg.showModal();
+  $('assigned-stay').focus();
+  $('assigned-stay').addEventListener('click', () => { dlg.close(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 }
 
 async function setStatus(/** @type {string} */ id, /** @type {string} */ status) {

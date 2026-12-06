@@ -5,7 +5,7 @@ import { getDb, schema } from '../../db/client.js';
 import { normaliseCode, findClassByCode, enrolStudent, listMyClasses, createClass } from '../../lib/classes.js';
 import { makeJoinCookie, clearJoinCookie, readJoinCode } from '../../lib/join-cookie.js';
 import { buildDashboard } from '../../lib/dashboard.js';
-import { buildClassOverview } from '../../lib/teacher.js';
+import { buildClassOverview, buildStudentStats } from '../../lib/teacher.js';
 import { listHomework, getHomework, createHomework, updateHomework, removeHomework } from '../../lib/homework.js';
 import { buildSession, questionAccess, getSolution, recordAttempt, submitHomework, PracticeError } from '../../lib/practice.js';
 import { getProfile, saveProfile, claimInvites, listInvites, addInvites, removeInvite, ProfileError } from '../../lib/profile.js';
@@ -334,6 +334,8 @@ v1.post('/classes', requireUser, requireTeacher, async (c) => {
 
 /** Teacher dashboard for one class: students, activity, topics, homework and latest answers. */
 v1.get('/classes/:id/overview', requireUser, prof((c) => buildClassOverview(c.env.DB, c.var.user, c.req.param('id'))));
+/** One student in that class: questions tried and wrong, topics, practice calendar, homework. */
+v1.get('/classes/:id/students/:studentId', requireUser, prof((c) => buildStudentStats(c.env.DB, c.var.user, c.req.param('id'), c.req.param('studentId'))));
 
 // ---- Homework (teachers) ---------------------------------------------------------------
 /** The class's homework, newest first. */

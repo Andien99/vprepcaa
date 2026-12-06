@@ -79,3 +79,23 @@ main.wide.hwb-main { max-width: 1480px; }
 .hwb-preview .page-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .hwb-qimg { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 12px; margin-top: 8px; background: #fff; }
 .hwb-form .pair { grid-template-columns: minmax(0, 1fr) auto; }
+
+/* "Assigned" confirmation (after Assign to class) */
+.hwb-done { width: min(500px, calc(100vw - 32px)); }
+.hwb-done[open] .card { background: #fff; border-radius: 24px; padding: 28px 28px 24px; box-shadow: var(--shadow-lift); text-align: center; animation: hwb-pop .35s var(--ease-out); }
+@keyframes hwb-pop { from { transform: translateY(10px) scale(.97); opacity: 0; } }
+.hwb-done-mark { width: 64px; height: 64px; margin: 0 auto 10px; }
+.hwb-done-mark svg { width: 100%; height: 100%; }
+.hwb-done-mark circle { fill: var(--green-soft); stroke: var(--green); stroke-width: 2; }
+.hwb-done-mark path { fill: none; stroke: var(--green); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: hwb-tick .5s .15s var(--ease-out) forwards; }
+@keyframes hwb-tick { to { stroke-dashoffset: 0; } }
+.hwb-done-eyebrow { margin: 0; font-size: .74rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--green); }
+.hwb-done h2 { margin: 4px 0 4px; font-size: 2rem; }
+.hwb-done .muted { margin: 0 0 16px; }
+.hwb-done-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 20px; text-align: left; }
+.hwb-done-sum div { background: var(--soft); border-radius: 12px; padding: 8px 12px; min-width: 0; }
+.hwb-done-sum dt { font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.hwb-done-sum dd { margin: 2px 0 0; font-weight: 600; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hwb-done-acts { display: flex; flex-direction: column; gap: 8px; }
+.hwb-done-acts .btn { width: 100%; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .hwb-done[open] .card, .hwb-done-mark path { animation: none; stroke-dashoffset: 0; } }
