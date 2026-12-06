@@ -273,6 +273,7 @@ async function homeworkSession(/** @type {D1Database} */ DB, /** @type {User} */
       dueAt: a.dueAt,
       overdue,
       submitted: isSubmitted,
+      submittedAt: isSubmitted ? a.submittedAt : null,
       canSubmit: !isSubmitted && (!overdue || !!a.allowLate),
       solutionsVisible,
       solutionsVisibility: a.solutionsVisibility,
