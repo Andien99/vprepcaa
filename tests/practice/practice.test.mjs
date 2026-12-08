@@ -37,6 +37,11 @@ const ok = (/** @type {string} */ name, /** @type {any} */ cond, detail = '') =>
   const chem = { sec: [{ t: 'Examiner report', md: '5 marks' }, { t: 'Question 1a — 2 marks, average 1.2 (60%)', md: 'A' }, { t: 'Question 1b — 2 marks', md: 'B' }], parts: [{ l: '1a', m: 2 }, { l: '1b', m: 2 }] };
   const cp = solutionParts('chemistry', chem, 5);
   ok('Chemistry: sections per part, missing marks become "Other parts"', cp.length === 3 && cp[1].solution === 'B' && cp[2].label === 'Other parts' && cp[2].marks === 1);
+  const chemWorked = { sec: [{ t: 'Worked solution', md: '<b>1a</b> (2 marks) Balance.\n\n<b>1c.i</b> (3 marks) Heat.' }, { t: 'Examiner Report', md: '5 marks' }, { t: 'Question 1a — 2 marks, average 1.4 (70%)', md: 'Report A' }, { t: 'Question 1ci — 3 marks, average 0.8 (27%)', md: 'Report C' }] };
+  const cw = solutionParts('chemistry', chemWorked, 5);
+  ok('Chemistry without content.parts: parts from "Question 1a — n marks" titles', cw.map((x) => `${x.label}:${x.marks}`).join() === '1a:2,1ci:3' && cw[0].avg === 1.4);
+  ok('Chemistry: worked solution split by label, report sections become notes', cw[1].solution.startsWith('<b>1c.i</b>') && cw[1].notes === 'Report C' && cw[0].notes === 'Report A');
+  ok('Chemistry: worked-solution labels alone', solutionParts('chemistry', { sec: [chemWorked.sec[0]] }, 5).map((x) => x.label).join() === '1a,1c.i');
   ok('single-part question -> whole question', solutionParts('general', { sec: [{ t: 'Worked solution', md: '<b>1a</b> (2 marks) x' }] }, 2).length === 0);
 }
 
