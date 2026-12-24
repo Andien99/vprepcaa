@@ -575,10 +575,10 @@ html.alpha .vbox.glow::before{display:none}
     <div class="center">
       <div class="vbox cheerclip glow" id="doneWal" style="width:180px;margin:0 auto"><video class="vwal tall introclip" data-manual data-clip="cheer_intro.mp4" muted playsinline preload="auto" aria-label="Your wallaby cheering"></video><video class="vwal tall loopclip" data-manual data-clip="cheer_loop.mp4" muted loop playsinline preload="auto" aria-hidden="true"></video></div>
       <h1 class="t" style="margin-top:26px;font-size:30px">You're all set, <span data-n></span>!</h1>
-      <p class="s"><span data-w></span> is waiting for you at your first <span id="doneSubj">General Maths</span> question.</p>
+      <p class="s">One last step: choose how many <span id="doneSubj">General Maths</span> questions <span data-w></span> brings you, and when.</p>
     </div>
     <div class="stack">
-      <button class="btn" id="firstQ">Start my first question</button>
+      <button class="btn" id="firstQ">Set up my daily questions</button>
     </div>
   </section>
 
@@ -1390,7 +1390,8 @@ import { STUDY_DESIGNS, setCovered } from '/js/subjects.js';
   document.getElementById('firstQ').onclick = () => {
     try { localStorage.setItem('vprepcaa.buddy', JSON.stringify({ name: S.wname, pronouns: ['he', 'she', 'they'][S.pron ?? 2], meaning: S.meaning, feel: S.feel, commit: S.commit, coverage: cov, at: Date.now() })); } catch (_) {}
     for (const [i, ticks] of Object.entries(cov)) if (SUBJ_CODE[+i]) setCovered(SUBJ_CODE[+i], ticks);
-    location.replace(nextPage());
+    // Last step: set up daily questions (/welcome/daily/), then on to the app.
+    location.replace(`/welcome/daily/?first=1&next=${encodeURIComponent(nextPage())}`);
   };
 
   /* ---------- who is signed in ---------- */

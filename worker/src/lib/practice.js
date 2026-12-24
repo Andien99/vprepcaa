@@ -11,6 +11,7 @@
 // (solutions_visibility: after_submit until submitted, after_due until the due date,
 // never). Staff see everything.
 import { localDate, SRS_DAYS, questionStats, topicStats, pickDailySet } from './daily.js';
+import { getPlan, setDateFor } from './plan.js';
 import { buildDashboard } from './dashboard.js';
 
 const DAY = 86_400_000;
@@ -168,12 +169,17 @@ export async function buildSession(DB, user, p, now = Date.now()) {
   /** @type {{ q: string, k?: string }[]} */
   let items = [];
   let title = '';
+  let doneFrom = today; // a weekly set counts what was answered since Monday
   if (mode === 'daily') {
-    title = `Today's ${subject.name.replace(/ Units 3&4$/, '')} questions`;
-    let row = /** @type {any} */ (await DB.prepare(`SELECT items_json AS items FROM daily_sets WHERE user_id = ?1 AND subject_id = ?2 AND set_date = ?3`).bind(user.id, subjectId, today).first());
+    // Today's set, or this week's (stored under Monday) on a weekly plan.
+    const { plan } = await getPlan(DB, user.id);
+    const setDate = setDateFor(plan, today);
+    doneFrom = setDate;
+    title = `${plan.cadence === 'weekly' ? "This week's" : "Today's"} ${subject.name.replace(/ Units 3&4$/, '')} questions`;
+    let row = /** @type {any} */ (await DB.prepare(`SELECT items_json AS items FROM daily_sets WHERE user_id = ?1 AND subject_id = ?2 AND set_date = ?3`).bind(user.id, subjectId, setDate).first());
     if (!row) {
       await buildDashboard(DB, user.id, { now }); // chooses and stores today's sets
-      row = await DB.prepare(`SELECT items_json AS items FROM daily_sets WHERE user_id = ?1 AND subject_id = ?2 AND set_date = ?3`).bind(user.id, subjectId, today).first();
+      row = await DB.prepare(`SELECT items_json AS items FROM daily_sets WHERE user_id = ?1 AND subject_id = ?2 AND set_date = ?3`).bind(user.id, subjectId, setDate).first();
     }
     items = row ? JSON.parse(row.items) : [];
   } else if (mode === 'fix') {
@@ -210,7 +216,7 @@ export async function buildSession(DB, user, p, now = Date.now()) {
     items = pickDailySet({ questions: skillQs, stats, topics, today, seed: `${user.id}:mixed:${now - (now % 3_600_000)}`, size: SET_SIZE.mixed });
   }
 
-  const answeredToday = new Set(attempts.filter((a) => localDate(a.submittedAt) === today).map((a) => a.questionId));
+  const answeredToday = new Set(attempts.filter((a) => localDate(a.submittedAt) >= doneFrom).map((a) => a.questionId));
   const list = items
     .filter((it) => byId.has(it.q))
     .map((it) => {

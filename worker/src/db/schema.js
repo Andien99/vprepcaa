@@ -646,6 +646,18 @@ export const dailySets = sqliteTable(
   ],
 );
 
+// Each student's daily-question set-up (migration 0013). Read and checked by worker/src/lib/plan.js.
+export const studyPlans = sqliteTable(
+  'study_plans',
+  {
+    userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+    settingsJson: text('settings_json', { mode: 'json' }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('ck_study_plans_settings', sql`json_valid(${t.settingsJson}) AND json_type(${t.settingsJson}) = 'object'`)],
+);
+
 // ===========================================================================
 // QUESTION BANK (migration 0008): the Notion question-bank design
 // ===========================================================================

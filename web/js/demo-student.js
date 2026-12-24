@@ -42,6 +42,14 @@ export function demoDashboard() {
   const days = Math.round((utc(today) - utc(TEMPLATE.today)) / DAY);
   const d = rebase(structuredClone(TEMPLATE), days);
   d.generatedAt = Date.now();
+  // The daily-question set-up previewed on /welcome/daily/?demo=student is kept in this browser.
+  let kept = null;
+  try {
+    kept = JSON.parse(localStorage.getItem('vprepcaa.demoPlan') ?? 'null');
+  } catch {
+    /* ignore */
+  }
+  d.plan = kept ? { saved: true, cadence: kept.cadence, perDay: kept.perDay, perWeek: kept.perWeek, days: kept.days, restToday: false } : { saved: false, cadence: 'daily', perDay: 6, perWeek: 20, days: [0, 1, 2, 3, 4, 5, 6], restToday: false };
   const due = (/** @type {number} */ n, /** @type {number} */ h = 21) => utc(addDays(today, n)) + (h - 11) * 3_600_000; // ~h o'clock in Melbourne (AEDT)
   // Homework due dates relative to now, so "due tomorrow" stays true.
   for (const h of d.homework) if (h.canStillSubmit) h.dueAt = h.id === 'asg_03' ? due(1) : due(5);

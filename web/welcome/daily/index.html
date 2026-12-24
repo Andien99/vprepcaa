@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Set up your daily questions | vprepcaa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Same voice and look as the Wattle onboarding (/welcome/buddy/): one idea per screen,
+   Wattle beside a speech bubble, chunky buttons pinned to the bottom, Rubik, sky blue. */
+:root{color-scheme:light;--blue:#1570ff;--blue-d:#0b50c2;--ink:#2b2f36;--muted:#6b7584;--bubble:#f0f1f3;--line:#eceef1;
+  --tc:var(--blue);--ease:cubic-bezier(.2,.9,.25,1)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font-family:Rubik,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#fff;min-height:100dvh;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.phone{position:relative;width:100%;height:100dvh;background:#fff;overflow:hidden;isolation:isolate}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+  padding:58px 24px calc(30px + env(safe-area-inset-bottom));overflow-y:auto;overflow-x:hidden;
+  opacity:0;pointer-events:none;transform:translateX(44px);transition:opacity .35s ease,transform .5s var(--ease)}
+.screen.on{opacity:1;pointer-events:auto;transform:none}
+.screen.off{transform:translateX(-44px)}
+.screen.back-in{transform:translateX(-44px)}
+.screen>*{position:relative;z-index:1}
+.grow{flex:1 1 auto;min-height:16px}
+.stack{display:grid;gap:12px;width:100%}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%}
+h1.t{font-size:27px;line-height:1.15;font-weight:700;text-align:center;margin:0;text-wrap:balance}
+p.s{font-size:17px;line-height:1.4;color:var(--muted);text-align:center;margin:8px 0 0;text-wrap:balance}
+.fine{font-size:14px;color:var(--muted);text-align:center;line-height:1.45;margin-top:10px}
+.btn{width:100%;min-height:58px;border:0;border-radius:18px;padding:14px;font-size:19px;font-weight:600;color:#fff;
+  background:var(--blue);box-shadow:0 5px 0 var(--blue-d);transition:transform .08s,box-shadow .08s,background .2s;text-decoration:none;display:grid;place-items:center}
+.btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 var(--blue-d)}
+.btn[hidden]{display:none}
+.btn.ghost{background:#eff1f4;color:#5b6573;box-shadow:0 5px 0 #d6dae0}
+.btn:disabled{background:#e7e9ec;color:#b6bcc5;box-shadow:0 5px 0 #d9dce1;cursor:default}
+.back{position:absolute!important;top:14px;left:14px;width:44px;height:44px;border:0;border-radius:14px;background:#f3f4f6;display:grid;place-items:center;z-index:3!important}
+.back:active{transform:scale(.94)}
+.back[hidden]{display:none}
+.prog{position:fixed;left:0;top:0;height:4px;background:var(--blue);z-index:9;transition:width .5s var(--ease)}
+.err{color:#c62828;font-size:15px;text-align:center;margin:10px 0 0;min-height:1px}
+
+/* Wattle + speech bubble */
+.wat{display:block;width:150px;height:auto;margin:0 auto;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+.row-q{display:flex;align-items:center;gap:12px;width:100%;margin-top:16px}
+.row-q .wat{width:104px;margin:0;flex:none}
+.bubble{position:relative;width:100%;background:var(--bubble);border-radius:28px;padding:16px 22px;font-size:18px;line-height:1.35;font-weight:500}
+.bubble::after{content:"";position:absolute;left:44px;bottom:-14px;width:24px;height:20px;background:inherit;clip-path:path("M0 0 H24 C 16 6 8 12 4 20 C 2 12 2 6 0 0Z")}
+.bubble.side{width:auto;flex:1;font-size:16.5px}
+.bubble.side::after{left:-12px;bottom:auto;top:calc(50% - 10px);width:16px;height:20px;clip-path:polygon(100% 0,100% 100%,0 50%)}
+.pop{animation:pop .4s var(--ease)}
+@keyframes pop{0%{transform:scale(.92);opacity:.4}100%{transform:none;opacity:1}}
+.hop{animation:hop .7s var(--ease)}
+@keyframes hop{25%{transform:translateY(-22px) scaleY(1.04)}55%{transform:translateY(0) scale(1.05,.94)}75%{transform:translateY(-6px)}100%{transform:none}}
+.rays{position:absolute!important;z-index:0!important;left:50%;top:40%;width:1000px;height:1000px;margin:-500px 0 0 -500px;
+  background:repeating-conic-gradient(rgba(251,182,120,.2) 0 9deg,transparent 9deg 22.5deg);
+  -webkit-mask:radial-gradient(closest-side,#000 18%,transparent 70%);mask:radial-gradient(closest-side,#000 18%,transparent 70%);animation:spin 60s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* big two-way choice (how often) */
+.choice{display:flex;align-items:center;gap:16px;width:100%;border:3px solid var(--line);background:#fff;border-radius:26px;padding:18px 20px;text-align:left;color:var(--ink);
+  transition:border-color .15s,background .15s,transform .15s var(--ease)}
+.choice:active{transform:scale(.98)}
+.choice .ic{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;flex:none}
+.choice b{display:block;font-size:20px}
+.choice small{display:block;font-size:15px;color:var(--muted);margin-top:3px;line-height:1.35}
+.choice.on{border-color:var(--blue);background:#eef4ff}
+
+/* option rows (how many) */
+.opt{display:flex;align-items:center;gap:14px;width:100%;border:3px solid var(--line);background:#fff;border-radius:22px;padding:12px 18px;
+  font-size:19px;font-weight:600;color:var(--ink);text-align:left;position:relative;transition:border-color .15s,background .15s}
+.opt .n{width:46px;height:46px;border-radius:14px;background:#f2f4f7;display:grid;place-items:center;font-size:20px;font-weight:700;flex:none;transition:background .15s,color .15s}
+.opt .lab{display:flex;flex-direction:column;line-height:1.25}
+.opt .lab small{font-size:14px;font-weight:400;color:var(--muted)}
+.opt .time{margin-left:auto;font-size:14px;font-weight:500;color:var(--muted);white-space:nowrap}
+.opt.on{border-color:var(--blue);background:#eef4ff}
+.opt.on .n{background:var(--blue);color:#fff}
+.opt .rec{position:absolute;top:-11px;right:16px;background:#ffd85e;color:#5a4300;font-size:12px;font-weight:700;border-radius:999px;padding:3px 9px}
+
+/* days of the week */
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;width:100%;margin-top:22px}
+.day{aspect-ratio:1;border-radius:50%;border:3px solid var(--line);background:#fff;font-size:17px;font-weight:700;color:var(--muted);display:grid;place-items:center;
+  transition:background .15s,border-color .15s,color .15s,transform .2s var(--ease)}
+.day.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.day:active{transform:scale(.92)}
+.presets{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+.pill{border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-size:15px;font-weight:600;color:var(--muted)}
+.pill.on{border-color:var(--blue);color:var(--blue);background:#eef4ff}
+.week-note{margin-top:20px;width:100%;background:#f6f8fb;border-radius:20px;padding:14px 16px;font-size:15px;color:var(--muted);line-height:1.4;display:flex;gap:12px;align-items:center}
+.week-note b{color:var(--ink)}
+
+/* toggles (recurring questions) */
+.tog{display:flex;align-items:center;gap:14px;width:100%;border:3px solid var(--line);background:#fff;border-radius:22px;padding:14px 16px;text-align:left;color:var(--ink)}
+.tog .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none}
+.tog b{display:block;font-size:17px}
+.tog small{display:block;font-size:14px;color:var(--muted);margin-top:2px;line-height:1.35}
+.sw{margin-left:auto;flex:none;width:52px;height:32px;border-radius:999px;background:#d9dde3;position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .25s var(--ease)}
+.tog[aria-checked="true"] .sw{background:var(--blue)}
+.tog[aria-checked="true"] .sw::after{transform:translateX(20px)}
+.field-l{align-self:flex-start;font-size:14px;font-weight:600;color:var(--muted);margin:20px 0 8px 6px}
+.seg{display:flex;background:#f0f1f3;border-radius:16px;padding:4px;width:100%}
+.seg button{flex:1;border:0;background:none;border-radius:12px;padding:11px 6px;font-size:15.5px;font-weight:600;color:var(--muted);transition:background .15s,color .15s}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.08)}
+
+/* focus: Units and areas of study */
+.tabs{display:flex;gap:8px;overflow-x:auto;width:100%;margin-top:16px;padding:2px 0 4px;scrollbar-width:none;flex:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-size:15px;font-weight:600;color:var(--muted)}
+.tab i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--tc);margin-right:7px;vertical-align:1px}
+.tab.on{border-color:var(--tc);color:var(--tc);background:color-mix(in srgb,var(--tc) 9%,#fff)}
+.tab.off{opacity:.55;text-decoration:line-through}
+.focus{width:100%;margin-top:12px}
+.focus .tog{border-color:color-mix(in srgb,var(--tc) 30%,#fff)}
+.focus .tog[aria-checked="true"] .sw{background:var(--tc)}
+.unit-h{font-size:13px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin:16px 0 8px 4px}
+.aos{display:flex;align-items:center;gap:12px;width:100%;border:3px solid var(--line);background:#fff;border-radius:20px;padding:11px 14px;text-align:left;color:var(--ink);margin-bottom:8px;
+  transition:border-color .15s,background .15s}
+.aos .bx{width:24px;height:24px;flex:none;border-radius:8px;border:2px solid #c9d0da;display:grid;place-items:center;transition:background .15s,border-color .15s}
+.aos .bx svg{opacity:0;transform:scale(.4);transition:.2s var(--ease)}
+.aos .k{font-size:12px;font-weight:700;color:var(--tc);letter-spacing:.3px}
+.aos b{display:block;font-size:16px;font-weight:600}
+.aos small{display:block;font-size:13px;color:var(--muted);margin-top:1px}
+.aos.on{border-color:var(--tc);background:color-mix(in srgb,var(--tc) 7%,#fff)}
+.aos.on .bx{background:var(--tc);border-color:var(--tc)}
+.aos.on .bx svg{opacity:1;transform:none}
+.aos.all b{font-weight:700}
+.focus[data-off="1"] .areas{opacity:.4;pointer-events:none}
+.empty-areas{font-size:15px;color:var(--muted);text-align:center;padding:18px 6px}
+
+/* summary notebook (like the starter plan) */
+.note{width:100%;background:#fcf7e8;border:3px solid #f6ecca;border-radius:32px;padding:30px 18px 8px;margin-top:22px;position:relative}
+.rings{position:absolute;top:-17px;left:0;right:0;display:flex;justify-content:space-around;padding:0 40px}
+.rings i{width:14px;height:30px;border-radius:6px;background:#e4c66c}
+.note h3{text-align:center;margin:0;font-size:21px}
+.note .sub{text-align:center;color:#a2946b;margin:4px 0 8px;font-size:16px}
+.plan{list-style:none;margin:0;padding:0}
+.plan li{display:flex;align-items:center;gap:14px;padding:10px 4px;border-top:2px solid #f2ead2;font-size:16.5px;font-weight:500;line-height:1.3;animation:slideUp .5s var(--ease) both}
+.plan li:first-child{border-top:0}
+.plan .ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none}
+.plan li>span:not(.ic){flex:1}
+.plan button{margin-left:auto;flex:none;border:0;background:none;color:var(--blue);font-weight:600;font-size:14px;padding:6px}
+@keyframes slideUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+.conf{position:absolute!important;top:-20px;width:9px;height:14px;border-radius:2px;z-index:0!important;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(900px) rotate(720deg)}}
+.demo-note{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:20;background:#1f2937;color:#fff;font-size:11px;border-radius:8px;padding:3px 9px;opacity:.75;white-space:nowrap}
+
+@media (min-width:761px){
+  .screen{padding:56px max(32px,calc(50% - 290px)) 44px}
+  .screen .btn{max-width:420px;margin-left:auto;margin-right:auto}
+  .wat{width:180px}
+  .row-q .wat{width:120px}
+  h1.t{font-size:34px}
+  p.s{font-size:19px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<main class="phone" id="phone" aria-live="polite">
+  <i class="prog" id="prog" aria-hidden="true"></i>
+  <button class="back" id="back" aria-label="Back" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b6573" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg></button>
+
+  <!-- 0 hello -->
+  <section class="screen" data-s="hello">
+    <div class="center">
+      <img class="wat hop" src="/wattle/wave.webp" alt="Wattle waving" width="240" height="240">
+      <h1 class="t" style="margin-top:22px" id="helloT">Let's set up your daily questions</h1>
+      <p class="s" id="helloS">A few quick choices: how much, how often, and what to focus on. You can change them any time.</p>
+    </div>
+    <button class="btn" data-next>Let's go</button>
+    <p class="fine" id="helloFine"></p>
+  </section>
+
+  <!-- 1 how often -->
+  <section class="screen" data-s="often">
+    <h1 class="t">How often do you want questions?</h1>
+    <div class="stack" id="oftenOpts" style="margin-top:24px">
+      <button class="choice" data-cadence="daily"><span class="ic" style="background:#fff1d6"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#d9921c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></span><span><b>Every day</b><small>A short set each day. Best for building a streak.</small></span></button>
+      <button class="choice" data-cadence="weekly"><span class="ic" style="background:#e3efff"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1570ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 14h9"/></svg></span><span><b>Once a week</b><small>One bigger set to chip away at whenever suits you.</small></span></button>
+    </div>
+    <div class="row-q">
+      <img class="wat" id="oftenWal" src="/wattle/thinking.webp" alt="" width="240" height="240">
+      <div class="bubble side" id="oftenBubble">Little and often works best, but any rhythm beats none!</div>
+    </div>
+    <div class="grow"></div>
+    <button class="btn" data-next id="oftenNext" disabled>Next</button>
+  </section>
+
+  <!-- 2 how many -->
+  <section class="screen" data-s="many">
+    <h1 class="t" id="manyT">How many questions a day?</h1>
+    <p class="s" id="manyS" style="font-size:15px">For each subject. Most take 2–4 minutes.</p>
+    <div class="stack" id="manyOpts" style="margin-top:22px"></div>
+    <div class="grow"></div>
+    <button class="btn" data-next style="margin-top:18px">Next</button>
+  </section>
+
+  <!-- 3 which days (daily only) -->
+  <section class="screen" data-s="days">
+    <h1 class="t">Which days work for you?</h1>
+    <p class="s" style="font-size:15px">Tap a day to switch it on or off.</p>
+    <div class="days" id="days" role="group" aria-label="Study days"></div>
+    <div class="presets" id="presets">
+      <button class="pill" data-preset="every">Every day</button>
+      <button class="pill" data-preset="school">School days</button>
+      <button class="pill" data-preset="alt">Mon, Wed, Fri</button>
+    </div>
+    <div class="week-note"><img src="/wattle/sleepy.webp" alt="" width="56" height="56" style="flex:none"><span><b>Days off don't break your streak.</b> Practise on one anyway and it still counts.</span></div>
+    <div class="grow"></div>
+    <p class="err" id="daysErr" role="alert"></p>
+    <button class="btn" data-next id="daysNext">Next</button>
+  </section>
+
+  <!-- 4 recurring questions + difficulty -->
+  <section class="screen" data-s="repeat">
+    <h1 class="t">Should questions come back?</h1>
+    <p class="s" style="font-size:15px">Seeing a question again a few days later is how it sticks.</p>
+    <div class="stack" style="margin-top:20px">
+      <button class="tog" role="switch" id="togMistakes" aria-checked="true"><span class="ic" style="background:#fde4ec"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#d14b84" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4"/></svg></span><span><b>Questions I got wrong</b><small>Back the next day, until you get full marks.</small></span><span class="sw"></span></button>
+      <button class="tog" role="switch" id="togReview" aria-checked="true"><span class="ic" style="background:#e6f6e4"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#3a9a3f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9 17 20 6"/></svg></span><span><b>Questions I got right</b><small>A quick review after 1, 3, 7, then 16 days.</small></span><span class="sw"></span></button>
+    </div>
+    <span class="field-l">How hard?</span>
+    <div class="seg" id="levelSeg" role="radiogroup" aria-label="How hard">
+      <button data-level="easier" role="radio">Ease me in</button>
+      <button data-level="mixed" role="radio">A good mix</button>
+      <button data-level="harder" role="radio">Challenge me</button>
+    </div>
+    <div class="row-q">
+      <img class="wat" id="repeatWal" src="/wattle/checklist.webp" alt="" width="240" height="240">
+      <div class="bubble side" id="repeatBubble">A good mix: mostly comfy questions, with one stretch to grow on.</div>
+    </div>
+    <div class="grow"></div>
+    <button class="btn" data-next>Next</button>
+  </section>
+
+  <!-- 5 focus: Units and AOS -->
+  <section class="screen" data-s="focus">
+    <h1 class="t">What should we focus on?</h1>
+    <p class="s" style="font-size:15px">Pick Units and areas of study, or leave it on everything your class has opened.</p>
+    <div class="tabs" id="focusTabs" role="tablist"></div>
+    <div class="focus" id="focus"></div>
+    <div class="grow"></div>
+    <button class="btn" data-next style="margin-top:18px">Next</button>
+  </section>
+
+  <!-- 6 summary -->
+  <section class="screen" data-s="sum">
+    <div class="bubble" style="width:auto;padding:14px 26px;margin-top:6px">Looks great, mate!</div>
+    <img class="wat" id="sumWal" src="/wattle/happy.webp" alt="" width="240" height="240" style="width:120px;margin-top:14px">
+    <div class="note">
+      <div class="rings"><i></i><i></i><i></i><i></i><i></i></div>
+      <h3 id="sumH">Your question plan</h3>
+      <p class="sub">Change it any time from your dashboard.</p>
+      <ul class="plan" id="sumList"></ul>
+    </div>
+    <div class="grow"></div>
+    <p class="err" id="saveErr" role="alert"></p>
+    <button class="btn" id="save" style="margin-top:18px">Save my plan</button>
+  </section>
+
+  <!-- 7 done -->
+  <section class="screen" data-s="done">
+    <div class="rays"></div>
+    <div class="center">
+      <img class="wat hop" src="/wattle/cheer.webp" alt="Wattle cheering" width="240" height="288">
+      <h1 class="t" style="margin-top:22px">You're all set!</h1>
+      <p class="s" id="doneS">Your first set is ready.</p>
+    </div>
+    <div class="stack">
+      <a class="btn" id="doneGo" href="/student/">Start my first question</a>
+      <a class="btn ghost" id="doneDash" href="/student/">Go to my dashboard</a>
+    </div>
+  </section>
+</main>
+<script type="module" src="/js/daily-setup.js"></script>
+</body>
+</html>
