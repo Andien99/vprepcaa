@@ -37,11 +37,11 @@ const fail = (/** @type {number} */ status, /** @type {string} */ code) => {
  * @typedef {{ id: string, title: string, classId: string, dueAt: number | null, allowLate: number, solutionsVisibility: string, status: string, submissionId: string | null, submissionStatus: string | null }} HomeworkRef
  */
 
-const QUESTION_COLS = `q.id, q.subject_id AS subjectId, q.school_id AS schoolId, q.source_ref AS ref, q.exam, q.marks, q.format, q.correct_option AS correctOption,
+export const QUESTION_COLS = `q.id, q.subject_id AS subjectId, q.school_id AS schoolId, q.source_ref AS ref, q.exam, q.marks, q.format, q.correct_option AS correctOption,
   q.image_key AS imageKey, q.solution_key AS solutionKey, q.difficulty, q.state_pct_correct AS statePct, q.is_active AS isActive, q.option_pcts AS optionPcts,
   t.id AS topicId, t.title AS topic, t.chapter_id AS chapterId,
   (SELECT x.question_type_id FROM question_type_tags x WHERE x.question_id = q.id AND x.is_primary = 1) AS typeId`;
-const QUESTION_FROM = `FROM questions q LEFT JOIN question_topics qt ON qt.question_id = q.id AND qt.is_primary = 1 LEFT JOIN topics t ON t.id = qt.topic_id`;
+export const QUESTION_FROM = `FROM questions q LEFT JOIN question_topics qt ON qt.question_id = q.id AND qt.is_primary = 1 LEFT JOIN topics t ON t.id = qt.topic_id`;
 
 /** Homework (published and open) that holds this question, for this student. */
 function homeworkFor(/** @type {D1Database} */ DB, /** @type {string} */ userId, /** @type {string} */ questionId, /** @type {number} */ now) {
@@ -97,7 +97,7 @@ export async function questionAccess(DB, user, questionId, now = Date.now()) {
 }
 
 /** Public view of a question (no answer key). */
-function questionView(/** @type {any} */ q) {
+export function questionView(/** @type {any} */ q) {
   return {
     id: q.id,
     ref: q.ref,
@@ -248,11 +248,21 @@ async function homeworkSession(/** @type {D1Database} */ DB, /** @type {User} */
   const [qRes, attRes] = await DB.batch([
     DB.prepare(`SELECT ${QUESTION_COLS}, coalesce(aq.marks_override, q.marks) AS hwMarks, aq.position ${QUESTION_FROM} JOIN assignment_questions aq ON aq.question_id = q.id WHERE aq.assignment_id = ?1 ORDER BY aq.position`).bind(assignmentId),
     DB.prepare(
-      `SELECT question_id AS questionId, marks_awarded AS marksAwarded, marks_available AS marksAvailable, selected_option AS selectedOption, marked_by AS markedBy, submitted_at AS submittedAt
-         FROM question_attempts WHERE submission_id = ?1 ORDER BY submitted_at`,
+      `SELECT question_id AS questionId, marks_awarded AS marksAwarded, marks_available AS marksAvailable, selected_option AS selectedOption, marked_by AS markedBy, submitted_at AS submittedAt, response_json AS response
+         FROM question_attempts WHERE submission_id = ?1 ORDER BY submitted_at, rowid`,
     ).bind(a.submissionId ?? ''),
   ]);
-  const latest = new Map(/** @type {any[]} */ (attRes.results).map((r) => [r.questionId, r]));
+  /** @type {Map<string, any>} */
+  const latest = new Map();
+  // A teacher's mark is a row of its own with no choice on it: keep the student's choice.
+  for (const r of /** @type {any[]} */ (attRes.results)) latest.set(r.questionId, { ...r, selectedOption: r.selectedOption ?? latest.get(r.questionId)?.selectedOption ?? null });
+  const worked = new Set();
+  try {
+    const w = await DB.prepare(`SELECT question_id AS q FROM question_workings WHERE user_id = ?1 AND context = ?2 AND (ink_key IS NOT NULL OR typed IS NOT NULL OR photos_json <> '[]')`).bind(user.id, `hw:${assignmentId}`).all();
+    for (const r of /** @type {any[]} */ (w.results)) worked.add(r.q);
+  } catch {
+    /* no question_workings table yet */
+  }
   const isSubmitted = submitted(a.submissionStatus);
   const solutionsVisible = homeworkSolutionsVisible({ ...a, submissionStatus: a.submissionStatus }, now);
   const overdue = a.dueAt != null && a.dueAt < now;
@@ -262,8 +272,9 @@ async function homeworkSession(/** @type {D1Database} */ DB, /** @type {User} */
       ...questionView(q),
       kind: null,
       done: !!at,
+      worked: worked.has(q.id),
       // Before submitting, a student sees what they chose but not whether it was right.
-      answer: at ? { selectedOption: at.selectedOption, ...(isSubmitted ? { marks: at.marksAwarded, of: at.marksAvailable } : {}) } : null,
+      answer: at ? { selectedOption: at.selectedOption, ...(isSubmitted ? { marks: at.marksAwarded, of: at.marksAvailable, markedBy: at.markedBy, comment: at.markedBy === 'teacher' && at.response ? (JSON.parse(at.response).comment ?? null) : null } : {}) } : null,
       last: null,
     };
   });
@@ -360,6 +371,8 @@ export async function recordAttempt(DB, user, body, now = Date.now()) {
     if (submitted(h.submissionStatus)) {
       // After submitting, written questions can still be self-marked once solutions show.
       if (mc || !homeworkSolutionsVisible(h, now)) fail(409, 'already_submitted');
+      // A teacher's mark is final.
+      if (h.submissionStatus !== 'submitted') fail(409, 'teacher_marked');
     } else if (h.dueAt != null && h.dueAt < now && !h.allowLate) fail(409, 'homework_closed');
   } else if (!acc?.practice) fail(403, 'homework_only');
 

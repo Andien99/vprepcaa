@@ -5,6 +5,8 @@
 // few thousand rows at most.
 import { TIME_ZONE, localDate, addDays, questionStats, topicStats, pickDailySet, streaks } from './daily.js';
 import { getPlan, isRestDay, setDateFor, setSize, subjectPlan, focusQuestions } from './plan.js';
+import { getPrefs } from './prefs.js';
+import { upcomingFor } from './notices.js';
 
 /** A chapter counts as completed once this share of its questions has been answered. */
 export const CHAPTER_DONE_SHARE = 0.8;
@@ -408,6 +410,8 @@ export async function buildDashboard(DB, userId, opts = {}) {
       .slice(0, 8 - markedHw.length),
   ].sort((a, b) => b.at - a.at);
 
+  const upcoming = await upcomingFor(DB, userId, today, await getPrefs(DB, userId));
+
   const recommended = recommend({ now, homework, daily, subjects: progressBySubject });
 
   return {
@@ -420,6 +424,7 @@ export async function buildDashboard(DB, userId, opts = {}) {
     homework,
     recent,
     recommended,
+    upcoming, // class notices, SAC and exam dates, and the student's own dates
     // The daily-question set-up, for the dashboard's "Set up" prompt and summary.
     plan: { saved: planSaved, cadence: plan.cadence, perDay: plan.perDay, perWeek: plan.perWeek, days: plan.days, restToday },
   };

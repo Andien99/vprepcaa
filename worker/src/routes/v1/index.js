@@ -11,6 +11,12 @@ import { buildClassOverview, buildStudentStats } from '../../lib/teacher.js';
 import { listHomework, getHomework, createHomework, updateHomework, removeHomework } from '../../lib/homework.js';
 import { buildSession, questionAccess, getSolution, recordAttempt, submitHomework, similarQuestion, PracticeError } from '../../lib/practice.js';
 import { getProfile, saveProfile, claimInvites, listInvites, addInvites, removeInvite, ProfileError } from '../../lib/profile.js';
+import { getPrefs, savePrefs } from '../../lib/prefs.js';
+import { listNotices, addNotice, editNotice, removeNotice } from '../../lib/notices.js';
+import { getNote, saveNote, reportQuestion, listReports, resolveReport } from '../../lib/notes.js';
+import { getWork, saveWork, addPhoto, removePhoto, getPhoto, MAX_INK, MAX_PHOTO } from '../../lib/working.js';
+import { listExams, startExam, examSession, answerExam, submitExam, removeExam, markExam, examTakesMark } from '../../lib/exams.js';
+import { markingSheet, saveMarking, reopenHomework } from '../../lib/marking.js';
 import { listReference, referenceIds, addItem, updateItem, removeItem, saveWorking, getWorking, saveSettings, ReferenceError } from '../../lib/reference.js';
 import { bankSubjects, bankMeta, bankQuestions, setStar, updateQuestion, saveSolution, saveImage, createPaper, createQuestion, createType, updateType, mergeType, updateArea, BankError } from '../../lib/bank.js';
 
@@ -65,8 +71,8 @@ v1.get('/me', requireUser, async (c) => {
   const user = c.var.user;
   c.header('Cache-Control', 'no-store');
   const joined = user.role === 'student' ? await claimInvites(c.env.DB, user.id, user.email) : [];
-  const [classes, profile] = await Promise.all([listMyClasses(getDb(c.env), user.id), getProfile(c.env.DB, user.id)]);
-  return c.json({ ...user, profile, onboarded: profile.onboarded, classes, joinedByEmail: joined });
+  const [classes, profile, prefs] = await Promise.all([listMyClasses(getDb(c.env), user.id), getProfile(c.env.DB, user.id), getPrefs(c.env.DB, user.id)]);
+  return c.json({ ...user, profile, prefs, onboarded: profile.onboarded, classes, joinedByEmail: joined });
 });
 
 /** Runs a profile/invite handler, turning ProfileError into a JSON error response. */
@@ -82,6 +88,9 @@ const prof = (/** @type {(c: any) => Promise<any>} */ fn) => async (/** @type {a
 
 /** Saves the profile from /welcome (first and last name, school, year level, subjects). */
 v1.put('/me/profile', sameOriginEarly, requireUser, prof(async (c) => ({ profile: await saveProfile(c.env.DB, c.var.user, await c.req.json().catch(() => ({}))) })));
+
+/** Saves the settings from /settings/ (and colours and ticks changed on the dashboard). */
+v1.put('/me/prefs', sameOriginEarly, requireUser, prof(async (c) => savePrefs(c.env.DB, c.var.user.id, await c.req.json().catch(() => ({})))));
 
 /**
  * The student dashboard: progress per subject, chapters, homework, today's daily
@@ -122,7 +131,8 @@ const practice = (/** @type {(c: any) => Promise<any>} */ fn) => async (/** @typ
   try {
     return c.json(await fn(c));
   } catch (e) {
-    if (e instanceof PracticeError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
+    // Reading a student's working checks the teacher's class, which answers with a ProfileError.
+    if (e instanceof PracticeError || e instanceof ProfileError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
     throw e;
   }
 };
@@ -186,7 +196,15 @@ v1.post(
   '/attempts',
   sameOrigin,
   requireUser,
-  practice(async (c) => recordAttempt(c.env.DB, c.var.user, await c.req.json().catch(() => ({})))),
+  practice(async (c) => {
+    const b = await c.req.json().catch(() => ({}));
+    if (!b.examId) return recordAttempt(c.env.DB, c.var.user, b);
+    // A written question from a practice exam that's been handed in.
+    await examTakesMark(c.env.DB, c.var.user, String(b.examId), String(b.questionId ?? ''));
+    const r = await recordAttempt(c.env.DB, c.var.user, { ...b, mode: 'mixed', assignmentId: null });
+    await markExam(c.env.DB, c.var.user, String(b.examId), String(b.questionId), r.marksAwarded ?? 0);
+    return r;
+  }),
 );
 
 /** Hands in homework. */
@@ -196,6 +214,45 @@ v1.post(
   requireUser,
   practice(async (c) => submitHomework(c.env.DB, c.var.user, c.req.param('id'))),
 );
+
+// ---- Practice exams (/exams/) --------------------------------------------------------------
+/** Papers the student can sit, areas for a custom exam, and past goes: ?subject=GEN34 */
+v1.get('/exams', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), listExams(c.env.DB, c.var.user, c.req.query('subject') ?? ''))));
+/** Starts one: { subject, paperId | custom: { minutes, areas, format, fresh }, timed, reading, extra }. */
+v1.post('/exams', sameOrigin, requireUser, practice(async (c) => startExam(c.env.DB, c.var.user, await c.req.json().catch(() => ({})))));
+v1.get('/exams/:id', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), examSession(c.env.DB, c.var.user, c.req.param('id')))));
+/** A choice or a flag: { questionId, selectedOption?, flagged? }. */
+v1.put('/exams/:id/answer', sameOrigin, requireUser, practice(async (c) => answerExam(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
+v1.post('/exams/:id/submit', sameOrigin, requireUser, practice((c) => submitExam(c.env.DB, c.var.user, c.req.param('id'))));
+v1.delete('/exams/:id', sameOrigin, requireUser, practice((c) => removeExam(c.env, c.var.user, c.req.param('id'))));
+
+// ---- Saved working (homework and exams): ink, typed answer, photos ---------------------------
+const workRef = (/** @type {any} */ c) => ({ kind: c.req.param('kind'), id: c.req.param('id'), questionId: c.req.param('q'), studentId: c.req.query('student') || null });
+/** Refuses a body that says it's too big before reading it. */
+const under = (/** @type {number} */ max) => async (/** @type {any} */ c, /** @type {() => Promise<void>} */ next) => {
+  if (Number(c.req.header('Content-Length') ?? 0) > max) return c.json({ error: 'too_big' }, 413);
+  await next();
+};
+v1.get('/working/:kind/:id/:q', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), getWork(c.env, c.var.user, workRef(c)))));
+v1.put('/working/:kind/:id/:q', sameOrigin, under(MAX_INK), requireUser, practice(async (c) => saveWork(c.env, c.var.user, workRef(c), await c.req.text())));
+v1.post('/working/:kind/:id/:q/photos', sameOrigin, under(MAX_PHOTO), requireUser, practice(async (c) => addPhoto(c.env, c.var.user, workRef(c), await c.req.arrayBuffer(), (c.req.header('Content-Type') ?? '').split(';')[0])));
+v1.delete('/working/:kind/:id/:q/photos/:photo', sameOrigin, requireUser, practice((c) => removePhoto(c.env, c.var.user, workRef(c), c.req.param('photo'))));
+v1.get('/working/:kind/:id/:q/photos/:photo', requireUser, async (c) => {
+  try {
+    const { obj, type } = await getPhoto(c.env, c.var.user, workRef(c), c.req.param('photo'));
+    return new Response(obj.body, { headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
+  } catch (e) {
+    if (e instanceof PracticeError || e instanceof ProfileError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
+    throw e;
+  }
+});
+
+// ---- Private notes and problem reports ----------------------------------------------------------
+v1.get('/questions/:id/note', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), getNote(c.env.DB, c.var.user, c.req.param('id')))));
+v1.put('/questions/:id/note', sameOrigin, requireUser, practice(async (c) => saveNote(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
+v1.post('/questions/:id/report', sameOrigin, requireUser, practice(async (c) => reportQuestion(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
+v1.get('/reports', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), listReports(c.env.DB, c.var.user))));
+v1.post('/reports/:id/resolve', sameOrigin, requireUser, practice((c) => resolveReport(c.env.DB, c.var.user, c.req.param('id'))));
 
 // ---- Question bank (the Notion bank design) -----------------------------------------
 
@@ -382,6 +439,20 @@ v1.get('/homework/:id', requireUser, prof((c) => getHomework(c.env.DB, c.var.use
 v1.patch('/homework/:id', sameOriginEarly, requireUser, prof(async (c) => updateHomework(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
 /** Deletes homework nobody has handed in. */
 v1.delete('/homework/:id', sameOriginEarly, requireUser, prof((c) => removeHomework(c.env.DB, c.var.user, c.req.param('id'))));
+
+// ---- Marking (teachers) -----------------------------------------------------------------
+/** Everything handed in for one homework: questions, students, answers and marks. */
+v1.get('/homework/:id/marking', requireUser, prof((c) => markingSheet(c.env.DB, c.var.user, c.req.param('id'))));
+/** Marks one student's homework: { marks: { [question id]: { marks, parts?, comment? } }, feedback }. */
+v1.put('/homework/:id/marking/:studentId', sameOriginEarly, requireUser, prof(async (c) => saveMarking(c.env.DB, c.var.user, c.req.param('id'), c.req.param('studentId'), await c.req.json().catch(() => ({})))));
+/** Gives it back to the student for another go: { feedback? }. */
+v1.post('/homework/:id/marking/:studentId/reopen', sameOriginEarly, requireUser, prof(async (c) => reopenHomework(c.env.DB, c.var.user, c.req.param('id'), c.req.param('studentId'), await c.req.json().catch(() => ({})))));
+
+// ---- Class notices, SAC and exam dates (teachers) -------------------------------------------
+v1.get('/classes/:id/notices', requireUser, prof((c) => listNotices(c.env.DB, c.var.user, c.req.param('id'))));
+v1.post('/classes/:id/notices', sameOriginEarly, requireUser, prof(async (c) => addNotice(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
+v1.patch('/notices/:id', sameOriginEarly, requireUser, prof(async (c) => editNotice(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
+v1.delete('/notices/:id', sameOriginEarly, requireUser, prof((c) => removeNotice(c.env.DB, c.var.user, c.req.param('id'))));
 
 /** The class's email list (who has joined) and its students. */
 v1.get('/classes/:id/invites', requireUser, prof((c) => listInvites(c.env.DB, c.var.user, c.req.param('id'))));

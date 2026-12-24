@@ -99,6 +99,13 @@
       "when": 1796540100000,
       "tag": "0013_study_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798150000000,
+      "tag": "0014_finish_app",
+      "breakpoints": true
     }
   ]
 }
