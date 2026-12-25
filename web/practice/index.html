@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Carlito:ital,wght@0,400;0,700;1,400&family=Instrument+Serif&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<script src="/js/look.js"></script>
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/dashboard.css">
 <link rel="stylesheet" href="/css/practice.css">
@@ -38,6 +39,22 @@
     <p class="muted">Your answers so far are saved. You can finish the rest later and keep your streak.</p>
     <div class="actions-row"><button class="btn btn-secondary" id="leave-stay" type="button">Keep going</button><button class="btn" id="leave-go" type="button">Leave for now</button></div>
   </div>
+</dialog>
+<dialog id="report-dlg" class="sheet-dialog" aria-labelledby="rep-h">
+  <form class="dlg-in report" id="report-form">
+    <h2 id="rep-h">Report a problem</h2>
+    <p class="muted">Question <b id="rep-ref"></b>. What's wrong with it?</p>
+    <div class="rep-kinds">
+      <label><input type="radio" name="kind" value="image"><span>The question image is cut off or missing</span></label>
+      <label><input type="radio" name="kind" value="answer"><span>The answer is wrong</span></label>
+      <label><input type="radio" name="kind" value="solution"><span>The solution is wrong or unclear</span></label>
+      <label><input type="radio" name="kind" value="other"><span>Something else</span></label>
+    </div>
+    <label for="rep-body">Anything else? (optional)</label>
+    <textarea id="rep-body" name="body" maxlength="1000" rows="3"></textarea>
+    <p class="form-message" id="rep-err" role="alert"></p>
+    <div class="actions-row"><button class="btn btn-secondary" id="rep-cancel" type="button">Cancel</button><button class="btn" id="rep-send">Send</button></div>
+  </form>
 </dialog>
 <script type="module" src="/js/practice.js"></script>
 </body>

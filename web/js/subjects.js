@@ -34,6 +34,28 @@ export function shade(/** @type {string} */ hex, /** @type {number} */ t) {
 }
 
 const THEME_KEY = 'vprepcaa.themes';
+const DIRTY_KEY = 'vprepcaa.prefsDirty';
+/** Colours and covered ticks also go to the server with the other settings (prefs.js). Pages
+ *  without prefs.js leave this mark, so the next page that has it sends them. */
+export const prefsDirty = () => {
+  try {
+    return localStorage.getItem(DIRTY_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+export function markPrefsDirty(/** @type {boolean} */ on) {
+  try {
+    if (on) localStorage.setItem(DIRTY_KEY, '1');
+    else localStorage.removeItem(DIRTY_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+function changed() {
+  markPrefsDirty(true);
+  document.dispatchEvent(new CustomEvent('prefs:changed'));
+}
 /** @returns {Record<string, string>} the student's own colours, by subject code */
 export function getThemes() {
   try {
@@ -52,6 +74,15 @@ export function setTheme(/** @type {string} */ code, /** @type {string | null} *
   } catch {
     /* private mode */
   }
+  changed();
+}
+/** All of them at once, from the server (prefs.js). */
+export function replaceThemes(/** @type {Record<string, string>} */ all) {
+  try {
+    localStorage.setItem(THEME_KEY, JSON.stringify(all));
+  } catch {
+    /* private mode */
+  }
 }
 export const defaultColour = (/** @type {string} */ code) => KINDS[subjectKind(code)]?.colour ?? OTHER;
 
@@ -59,7 +90,8 @@ export const defaultColour = (/** @type {string} */ code) => KINDS[subjectKind(c
 export function subjectStyle(/** @type {string} */ code, /** @type {string} */ name = '') {
   const own = getThemes()[code];
   const colour = own ?? defaultColour(code);
-  return { colour, soft: shade(colour, 0.88), short: KINDS[subjectKind(code)]?.short ?? name.replace(/ Units 3&4$/, ''), custom: !!own };
+  const dark = document.documentElement.dataset.theme === 'dark';
+  return { colour, soft: shade(colour, dark ? -0.7 : 0.88), short: KINDS[subjectKind(code)]?.short ?? name.replace(/ Units 3&4$/, ''), custom: !!own };
 }
 
 /** Units 3&4 study designs (VCAA: Maths 2023-2027, Chemistry and Physics 2024-2027). Same lists as the onboarding. */
@@ -109,7 +141,7 @@ export const STUDY_DESIGNS = [
 /** @returns {{ u: string, t: string, c: string[] }[] | null} */
 export const studyDesign = (/** @type {string} */ code) => STUDY_DESIGNS[subjectKind(code)] ?? null;
 
-// ---- What the class has covered (kept on this device) ------------------------------------
+// ---- What the class has covered (kept on this device, and with the settings on the server) ------------------------------------
 // { [subject code]: boolean[][] }, one array per area of study, one flag per dot point.
 // The onboarding writes the same key; older onboardings kept it, by subject position, in
 // vprepcaa.buddy.coverage, which coveredFrom() can bring across.
@@ -145,6 +177,16 @@ export function setCovered(/** @type {string} */ code, /** @type {boolean[][]} *
     localStorage.setItem(KEY, JSON.stringify(all));
   } catch {
     /* private mode: nothing kept */
+  }
+  changed();
+}
+export const allCovered = () => readAll();
+/** All of them at once, from the server (prefs.js). */
+export function replaceCovered(/** @type {Record<string, boolean[][]>} */ all) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    /* private mode */
   }
 }
 /** Covered dot points out of all of them, for one subject. */

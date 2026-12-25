@@ -1,14 +1,19 @@
 // /practice/: answering questions, in the focus-room layout from the question screen
 // redesign (28 Nov demo).
-//   ?mode=daily|fix|mixed&subject=GEN34   ?mode=topic&chapter=<id>   ?assignment=<id>
+//   ?mode=daily|fix|mixed&subject=GEN34   ?mode=topic&chapter=<id>   ?assignment=<id>   ?exam=<sitting id>
 // Multiple choice: big A-E cards, checked straight away with a feedback sheet where Wattle
 // reacts (homework: saved, checked when handed in). Written: work in the working space,
 // then "Check my working" shows each part's solution to mark 0..n against.
+// Practice exams (/exams/) use the homework flow (nothing is marked until it's handed in) with
+// a clock, reading time and flags. Working for homework and exams is saved (working.js).
 import { initHeader } from './header.js';
 import { renderMarkdown, typeset } from './md.js';
 import { InkPad, inkSnapshot } from './ink.js';
 import { renderAccountNav } from './header.js';
 import { DEMO_STUDENT, demoStudentMe, demoApi, demoHomeworkReset, demoHomeworkFill } from './demo-student.js';
+import { WorkStore, mountWorkTools, showWork, hasWork } from './working.js';
+import { getPrefs } from './prefs.js';
+import { subjectStyle, shade } from './subjects.js';
 import { nudge, closeNudge, emptyState, reactionHTML, reactionFor, mountDemoPanel, wattleImg } from './wattle.js';
 
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
@@ -17,6 +22,7 @@ const TZ = 'Australia/Melbourne';
 const KIND = /** @type {Record<string, string>} */ ({ fix: 'Fix', retrieval: 'Retrieval', strengthen: 'Strengthen', stretch: 'Stretch', new: 'New', similar: 'Similar' });
 const params = new URLSearchParams(location.search);
 const DASH = DEMO_STUDENT ? '/student/?demo=student' : '/student/';
+const EXAMS = () => `/exams/?${new URLSearchParams({ ...(S?.subject?.code ? { subject: S.subject.code } : {}), ...(DEMO_STUDENT ? { demo: 'student' } : {}) })}`;
 
 /** @type {any} */ let S = null; // the session from the API
 let idx = 0;
@@ -32,6 +38,8 @@ const REFS = { allowed: false, rule: '', exams: /** @type {string[]} */ ([]), id
 /** What was last uploaded as each question's working (so unchanged working isn't sent again). */
 const refSig = new Map();
 const BOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/></svg>';
+const NOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
+const FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-1.8 4L16 12H5"/></svg>';
 const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
 const state = (/** @type {string} */ id) => {
@@ -39,6 +47,14 @@ const state = (/** @type {string} */ id) => {
   return /** @type {any} */ (st.get(id));
 };
 const isHw = () => !!S?.assignment;
+/** A practice exam: the homework flow with a clock. */
+const isEx = () => !!S?.exam;
+const exOpen = () => isEx() && !S.assignment.submitted;
+/** "homework" or "exam", for sentences. */
+const what = () => (isEx() ? 'exam' : 'homework');
+const PREFS = getPrefs();
+/** Saved working for this homework or exam. */
+/** @type {WorkStore | null} */ let works = null;
 const hwOpen = () => isHw() && !S.assignment.submitted;
 
 function toast(/** @type {string} */ text, ok = true, /** @type {{ href: string, label: string } | null} */ link = null) {
@@ -142,12 +158,21 @@ const answered = (/** @type {any} */ it) => (isHw() ? !!it.answer || !!state(it.
 function renderSetbar() {
   const a = S.assignment;
   $('pr').dataset.sub = LETTERS[S.subject?.code] ?? 'gen';
+  const own = subjectStyle(S.subject?.code ?? '');
+  if (own.custom) {
+    // The student's own colour for this subject.
+    $('pr').style.setProperty('--c', own.colour);
+    $('pr').style.setProperty('--cd', shade(own.colour, -0.28));
+    if (document.documentElement.dataset.theme !== 'dark') $('pr').style.setProperty('--cs', own.soft);
+  }
   const n = S.items.length;
   const segs = S.items
     .map((/** @type {any} */ it, /** @type {number} */ i) => `<button type="button" class="${i === idx && !finished ? 'now' : ''} ${answered(it) ? 'done' : ''}${hwPicked.has(i) && !a?.submitted ? ' flag' : ''}${a?.submitted ? ` r-${hwStatus(it).k}` : ''}" data-i="${i}" aria-label="Question ${i + 1}${answered(it) ? ', answered' : ''}"${i === idx && !finished ? ' aria-current="step"' : ''}></button>`)
     .join('');
   const count = hwView ? /** @type {Record<string, string>} */ ({ review: 'Review', confirm: 'Hand in', results: 'Handed in' })[hwView] : finished ? 'All done' : `${idx + 1} of ${n}`;
-  const sub = a
+  const sub = isEx()
+    ? `Practice exam${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
+    : a
     ? `${esc(a.className)} · ${a.dueAt ? `${a.overdue && !a.submitted ? 'was due' : 'due'} ${esc(fmtDue(a.dueAt))}` : 'no due date'}${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
     : esc(S.title);
   const end = a
@@ -159,13 +184,14 @@ function renderSetbar() {
     <button type="button" class="ib x" id="leave" aria-label="Leave this set">${ICON.x}</button>
     <div class="set"><i class="sd"></i><b>${esc(a ? S.title : short(S.subject?.name ?? S.title))}</b><span>${a ? sub : esc(S.mode === 'fix' ? 'Fix mistakes' : S.mode === 'daily' ? "Today's questions" : S.title)}</span></div>
     <div class="prog"><div class="segs" role="navigation" aria-label="Questions">${segs}</div><span class="n">${count}</span></div>
-    <span class="ib timer" title="Time on this question">${ICON.clock}<span id="timer">0:00</span></span>
+    ${exOpen() ? `<span class="ib timer xclock" id="xclock" role="timer">${ICON.clock}<span id="xtime"></span></span>` : PREFS.practice.timer && !a?.submitted ? `<span class="ib timer" title="Time on this question">${ICON.clock}<span id="timer">0:00</span></span>` : ''}
     ${end}`;
   $('setbar').querySelectorAll('[data-i]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
   $('leave').addEventListener('click', leave);
   $('finish')?.addEventListener('click', showSummary);
   $('handin')?.addEventListener('click', hwReview);
   $('hw-results')?.addEventListener('click', hwResults);
+  if (exOpen()) tickExam();
 }
 
 function renderQuestion() {
@@ -173,22 +199,25 @@ function renderQuestion() {
   const zoom = Number(sessionStorage.getItem('pp-zoom') ?? '1');
   const mc = it.format === 'multiple_choice';
   const inRef = REFS.ids.has(it.id);
-  const facts = [it.exam ? `Exam ${esc(String(it.exam).replace(/^E/, ''))}` : '', it.statePct != null ? `${it.statePct}% of students got full marks` : '', it.difficulty ? `${esc(it.difficulty)}` : ''].filter(Boolean).join(' · ');
+  const seenResult = !!statusOf(it) && statusOf(it) !== 'saved';
+  const facts = [it.exam ? `Exam ${esc(String(it.exam).replace(/^E/, ''))}` : '', it.statePct != null && (PREFS.practice.stats || seenResult) ? `${it.statePct}% of students got full marks` : '', it.difficulty && !exOpen() ? `${esc(it.difficulty)}` : ''].filter(Boolean).join(' · ');
   $('qcard').className = 'card qcard fade';
   $('qcard').innerHTML = `
     <div class="qhead">
       <span class="qnum">${idx + 1}</span>
-      ${it.topic ? `<span class="pill c">${esc(it.topic)}</span>` : ''}
+      ${it.topic && !exOpen() ? `<span class="pill c">${esc(it.topic)}</span>` : ''}
       <span class="pill">${mc ? 'Multiple choice' : 'Written'}</span>
       <span class="pill">${it.marks} mark${it.marks === 1 ? '' : 's'}</span>
       ${it.kind ? `<span class="tg ${esc(it.kind)}">${KIND[it.kind] ?? esc(it.kind)}</span>` : ''}
     </div>
     <div class="qsub"><span class="src"><b>${esc(it.ref)}</b>${facts ? ` · ${facts}` : ''}</span>
       <span class="zoom" aria-label="Zoom"><button type="button" data-z="-1" aria-label="Zoom out">−</button><output id="zoomv">${Math.round(zoom * 100)}%</output><button type="button" data-z="1" aria-label="Zoom in">+</button></span>
-      ${REFS.allowed ? `<button type="button" class="refbtn ${inRef ? 'on' : ''}" id="addref" ${inRef ? 'title="Change how it appears in your bound reference"' : ''}>${inRef ? `${TICK}In bound reference` : `${BOOK}Add to bound reference`}</button>` : ''}
+      ${REFS.allowed && !exOpen() ? `<button type="button" class="refbtn ${inRef ? 'on' : ''}" id="addref" ${inRef ? 'title="Change how it appears in your bound reference"' : ''}>${inRef ? `${TICK}In bound reference` : `${BOOK}Add to bound reference`}</button>` : ''}
     </div>
     <div class="qimg" id="qimg" style="--zoom:${zoom}">${it.image ? `<img src="${esc(it.image)}" alt="Question ${esc(it.ref)}">` : '<div class="noimg">No image for this question yet.</div>'}</div>
-    <div class="qfoot">${it.topic ? `<span>Study design: <b>${esc(it.topic)}</b></span>` : '<span></span>'}<span>Exam pace: <b>${pace(it.marks)}</b></span></div>`;
+    <div class="qfoot"><span>Exam pace: <b>${pace(it.marks)}</b></span><span class="qtools">${exOpen() ? '' : `<button type="button" id="q-note" aria-expanded="false">${NOTE}My note</button>`}<button type="button" id="q-report">${FLAG}Report a problem</button></span></div>
+    <div class="qnote" id="qnote" hidden></div>`;
+  wireQuestionTools(it);
   $('addref')?.addEventListener('click', () => addToReference(it));
   $('qcard').querySelectorAll('[data-z]').forEach((/** @type {HTMLElement} */ b) =>
     b.addEventListener('click', () => {
@@ -241,6 +270,32 @@ function renderAnswer() {
     loadSolution(it).then(() => S.items[idx] === it && !hwView && renderAnswer());
   }
   const parts = [];
+  if (exReading()) {
+    $('abody').innerHTML = `<div class="panel reading fade">${wattleImg('breathe')}<h3>Reading time</h3><p>Look through the questions and plan where to start, like on the day. You can write when reading time ends.</p><p class="rt" id="rt-left"></p></div>`;
+    $('abody').dataset.q = '';
+    pad = null;
+    renderActions();
+    tickExam();
+    return;
+  }
+  // Saved working from an earlier visit comes in first, so nothing gets written over.
+  if (works && !works.works.has(it.id)) {
+    if (!it.worked) works.get(it.id);
+    else {
+      $('abody').innerHTML = '<div class="panel"><div class="skel" style="min-height:220px"></div></div>';
+      $('abody').dataset.q = '';
+      pad = null;
+      works.load(it.id).then((okay) => {
+        if (S.items[idx] !== it || hwView) return;
+        if (okay) return renderAnswer();
+        $('abody').innerHTML = '<div class="panel"><p>Your saved working did not load. Check your connection.</p><button type="button" class="btn" id="wk-again">Try again</button></div>';
+        $('wk-again').addEventListener('click', renderAnswer);
+      });
+      renderActions();
+      return;
+    }
+  }
+  if (works) s.ink = works.get(it.id).strokes;
   if (a?.feedback && a.submitted && idx === 0) parts.push(`<div class="notice"><div class="t">Teacher feedback</div><div class="md">${renderMarkdown(a.feedback)}</div></div>`);
   if (a?.instructions && !a.submitted && idx === 0) parts.push(`<div class="notice"><div class="t">Instructions</div><div class="md">${renderMarkdown(a.instructions)}</div></div>`);
   const showSolution = (s.solution || s.solError) && (s.result ? !s.result.hidden : s.solViewed) && !(s.marking && !s.result) && !(mc && isHw() && !a.submitted);
@@ -260,14 +315,15 @@ function renderAnswer() {
       .join('');
     const splitNote = split ? `<p class="small split-note">${split.full ? 'Bars show how students across the state answered in the exam (examiners\' report).' : `${Math.round(Number(split.pcts[split.correct]))}% of students across the state chose the right answer (examiners\' report).`}</p>` : '';
     const missed = isHw() && a.submitted && !s.result ? '<p class="small" style="color:var(--no-d)">You didn\'t answer this one.</p>' : '';
-    const saved = s.result?.hidden || (isHw() && !a.submitted && answeredBefore) ? `<p class="small">Saved. You'll see if it's right after you hand it in.</p>` : '';
+    const saved = s.result?.hidden || (isHw() && !a.submitted && answeredBefore) ? `<p class="small">Saved. ${isEx() ? 'You can change it until you hand in.' : "You'll see if it's right after you hand it in."}</p>` : '';
     parts.push(`<div class="ph"><b>Choose one answer</b><span class="m">Press <kbd>A</kbd>–<kbd>${it.options[it.options.length - 1]}</kbd> then <kbd>Enter</kbd></span></div>
       <div class="opts" role="group" aria-label="Options">${opts}</div>${splitNote}${missed}${saved}`);
     if (showSolution) parts.push(`<div class="sol" id="solbox"><h3>Worked solution</h3>${solutionHTMLFor(it, s)}</div>`);
-    parts.push(`<details class="extra" id="workbox"><summary><b>Scratch working</b> <span>optional, not marked</span></summary><div id="inkhost"></div></details>`);
+    if (!(isHw() && a.submitted) || hasWork(works?.works.get(it.id))) parts.push(`<details class="extra" id="workbox"><summary><b>Scratch working</b> <span>optional, not marked</span></summary><div id="inkhost"></div></details>`);
   } else if (isHw() && !a.solutionsVisible) {
-    const why = a.solutionsVisibility === 'after_submit' ? "You'll mark this against the solution after you hand the homework in." : a.solutionsVisibility === 'after_due' ? 'Solutions open after the due date. Your teacher may mark this one.' : 'Your teacher will mark this one.';
-    parts.push(`<div class="ph"><b>Your working</b><span class="m">${why}</span></div><div class="board" id="inkhost"></div>`);
+    const why = isEx() ? 'Show every step. You mark it after you hand in.' : a.solutionsVisibility === 'after_submit' ? "You'll mark this against the solution after you hand the homework in." : a.solutionsVisibility === 'after_due' ? 'Solutions open after the due date. Your teacher may mark this one.' : 'Your teacher will mark this one.';
+    const marked = a.submitted && answeredBefore?.marks != null;
+    parts.push(`${marked ? markedBox(it) : ''}<div class="ph"><b>Your working</b><span class="m">${marked ? '' : why}</span></div><div class="board" id="inkhost"></div>`);
   } else if (s.marking && s.solution && !s.result) {
     const ps = partsFor(it, s.solution);
     if (!s.partMarks || s.partMarks.length !== ps.length) s.partMarks = ps.map(() => /** @type {any} */ (null));
@@ -287,6 +343,7 @@ function renderAnswer() {
     parts.push(`<div class="ph"><b>Solution</b><span class="m">Mark each part against the marking guide</span></div>${cards}
       <div class="extra"><div class="eh">Your working <span>side by side with the solution</span></div><div class="board" id="inkhost"></div></div>`);
   } else if (s.result) {
+    if (isHw()) parts.push(markedBox(it));
     parts.push(`<div class="ph"><b>Your working</b><span class="m">${s.result.hidden ? 'Saved' : `${s.result.marksAwarded} / ${s.result.marksAvailable} marks`}</span></div><div class="board" id="inkhost"></div>`);
     if (showSolution) parts.push(`<div class="sol" id="solbox"><h3>Worked solution</h3>${solutionHTMLFor(it, s)}</div>`);
   } else {
@@ -302,7 +359,7 @@ function renderAnswer() {
   $('pr').classList.toggle('sa', !mc);
   const wb = /** @type {HTMLDetailsElement | null} */ (document.getElementById('workbox'));
   if (wb) {
-    wb.open = s.workOpen ?? (!!s.ink?.length || matchMedia('(min-width: 1100px) and (min-height: 640px)').matches);
+    wb.open = s.workOpen ?? (!!s.ink?.length || hasWork(works?.works.get(it.id)) || matchMedia('(min-width: 1100px) and (min-height: 640px)').matches);
     wb.addEventListener('toggle', () => (s.workOpen = wb.open));
   }
   wireAnswer(it, s);
@@ -320,6 +377,16 @@ function renderActions() {
   const nextLabel = a ? hwNext().label : last ? 'Finish set' : 'Next question';
   const left = [];
   const right = [];
+  if (exOpen()) {
+    left.push(`<button type="button" class="cb flagbtn ${it.flagged ? 'on' : ''}" id="flag" aria-pressed="${!!it.flagged}">${FLAG}${it.flagged ? 'Flagged' : 'Flag for later'}</button>`);
+    if (idx > 0) right.push('<button type="button" class="btn link" id="prev">Back</button>');
+    right.push(`<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
+    $('abar').innerHTML = `${left.join('')}<span class="sp"></span>${right.join('')}`;
+    wireActions(it, s);
+    $('flag').addEventListener('click', () => flagQuestion(idx, !it.flagged));
+    $('prev')?.addEventListener('click', () => go(idx - 1));
+    return;
+  }
   if (!s.result && !s.marking && !(isHw() && !a.solutionsVisible) && it.hasSolution && !s.solViewed && !(mc && isHw()))
     left.push(`<button type="button" class="cb" id="peek" title="Answers given after looking count less towards mastery">${ICON.eye}Show solution</button>`);
   if (mc) {
@@ -339,7 +406,7 @@ function renderActions() {
     left.push(`<span class="info">${marked < ps.length ? `Mark each part to continue · <b>${marked} of ${ps.length}</b> marked` : `<b>${total} / ${it.marks}</b> marks`}</span>`, '<button type="button" class="btn link" id="cancelmark">Not yet</button>');
     right.push(`<button type="button" class="btn go" id="savemarks" ${marked < ps.length || s.saving ? 'disabled' : ''}>Continue${ICON.arrow}</button>`);
   } else if (s.result) {
-    if (!isHw()) left.push('<button type="button" class="cb" id="retry">Mark again</button>');
+    if (!isHw() || isEx()) left.push('<button type="button" class="cb" id="retry">Mark again</button>');
     right.push(`${isHw() ? hwStepLink() : ''}<button type="button" class="btn go" id="go-next">${nextLabel}${ICON.arrow}</button>`);
   } else {
     right.push(`${isHw() && a.submitted ? hwStepLink() : last && !isHw() ? '' : '<button type="button" class="btn link" id="skip">Skip</button>'}<button type="button" class="btn go" id="markit">Check my working</button>`);
@@ -384,6 +451,11 @@ function showFeedback(/** @type {any} */ it, /** @type {any} */ r) {
   document.body.classList.add('fb-open');
   requestAnimationFrame(() => sheet.classList.add('show'));
   $('fb-next').focus({ preventScroll: true });
+  // Settings: go straight on after a right answer.
+  if (PREFS.practice.next && (r.isCorrect || r.hidden)) {
+    const at = idx;
+    setTimeout(() => idx === at && !sheet.hidden && $('fb-next')?.click(), 1400);
+  }
   $('fb-next').addEventListener('click', () => {
     hideFeedback();
     if (isHw()) hwNext().run();
@@ -406,6 +478,7 @@ function wireAnswer(/** @type {any} */ it, /** @type {any} */ s) {
   const body = $('abody');
   body.querySelectorAll('.opt').forEach((/** @type {HTMLElement} */ b) =>
     b.addEventListener('click', () => {
+      if (exOpen()) return pickInExam(it, s, /** @type {string} */ (b.dataset.o));
       s.selected = b.dataset.o;
       renderAnswer();
     }),
@@ -421,11 +494,30 @@ function wireAnswer(/** @type {any} */ it, /** @type {any} */ s) {
   // Working space keeps its ink per question for this visit.
   const host = $('inkhost');
   if (host) {
+    if (works && S.assignment.submitted) {
+      // Handed in: the working as it was, not to be changed.
+      pad = null;
+      host.classList.remove('board');
+      showWork(host, works.get(it.id), (id) => /** @type {WorkStore} */ (works).photoUrl(it.id, id));
+      return;
+    }
     if (pad && pad.host !== host) state(S.items[idx].id).ink = pad.value;
-    pad = new InkPad(host, { height: it.format === 'multiple_choice' ? 260 : 380 });
+    const mine = new InkPad(host, {
+      height: it.format === 'multiple_choice' ? 260 : 380,
+      onChange: () => {
+        s.ink = mine.value;
+        if (!works) return;
+        works.get(it.id).strokes = mine.value;
+        works.changed(it.id);
+      },
+    });
+    pad = mine;
     pad.value = s.ink ?? [];
-    const keep = () => (s.ink = pad?.value);
-    host.addEventListener('pointerup', keep);
+    if (works) {
+      const tools = document.createElement('div');
+      host.after(tools);
+      mountWorkTools(tools, works, it.id, { toast });
+    }
   } else pad = null;
 }
 
@@ -470,16 +562,17 @@ function elapsedSeconds(/** @type {any} */ s) {
 
 async function postAttempt(/** @type {any} */ it, /** @type {any} */ s, /** @type {any} */ extra) {
   s.saving = true;
-  const body = { questionId: it.id, mode: it.kind === 'similar' && S.mode !== 'assignment' ? 'mixed' : S.mode, assignmentId: S.assignment?.id ?? null, solutionViewed: !!s.solViewed, durationSeconds: elapsedSeconds(s), ...extra };
+  /** @type {any} */ const body = { questionId: it.id, mode: it.kind === 'similar' && S.mode !== 'assignment' ? 'mixed' : S.mode, assignmentId: S.assignment?.id ?? null, solutionViewed: !!s.solViewed, durationSeconds: elapsedSeconds(s), ...extra };
+  if (isEx()) Object.assign(body, { examId: S.assignment.id, assignmentId: null, mode: 'mixed' });
   const { status, data } = await api('/api/v1/attempts', { method: 'POST', body: JSON.stringify(body) });
   s.saving = false;
   if (status !== 200) {
-    const msg = /** @type {Record<string, string>} */ ({ already_submitted: 'This homework has been handed in.', homework_closed: 'This homework is closed.', solutions_hidden: 'Solutions for this question are hidden for now.' })[data.error] ?? 'Could not save your answer. Check your connection and try again.';
+    const msg = /** @type {Record<string, string>} */ ({ already_submitted: 'This homework has been handed in.', homework_closed: 'This homework is closed.', solutions_hidden: 'Solutions for this question are hidden for now.', teacher_marked: 'Your teacher has marked this one.' })[data.error] ?? 'Could not save your answer. Check your connection and try again.';
     toast(msg, false);
     return null;
   }
   s.result = data;
-  if (isHw()) it.answer = { selectedOption: extra.selectedOption ?? null };
+  if (isHw()) it.answer = { selectedOption: extra.selectedOption ?? null, ...(S.assignment.submitted && !data.hidden ? { marks: data.marksAwarded, of: data.marksAvailable, markedBy: 'self' } : {}) };
   it.done = true;
   wattleAfterResult(data);
   return data;
@@ -518,6 +611,7 @@ function go(/** @type {number} */ i) {
   }
   if (pad) cur.ink = pad.value;
   syncWorking(S.items[idx]);
+  works?.flush();
   finished = false;
   hwView = '';
   $('pr').classList.remove('finished', 'hw-screen');
@@ -531,18 +625,30 @@ function go(/** @type {number} */ i) {
 
 /** × in the focus bar: answers are saved, so leaving is safe; Wattle checks first. */
 function leave() {
+  works?.flush();
+  if (exOpen()) {
+    $('leave-h').textContent = 'Leave the exam?';
+    /** @type {HTMLElement} */ ($('leave-dlg').querySelector('p')).textContent = S.exam.endsAt ? 'Your answers are saved, but the clock keeps running. If time runs out while you are away, it hands itself in.' : 'Your answers are saved. Come back to it from Exams whenever you like.';
+    $('leave-dlg').showModal();
+    return;
+  }
   const any = S?.items?.some((/** @type {any} */ it) => state(it.id).result);
   if (!any || finished) {
-    location.href = DASH;
+    location.href = isEx() ? EXAMS() : DASH;
     return;
   }
   $('leave-dlg').showModal();
 }
 $('leave-stay').addEventListener('click', () => $('leave-dlg').close());
-$('leave-go').addEventListener('click', () => (location.href = DASH));
+$('leave-go').addEventListener('click', async () => {
+  await works?.flush();
+  location.href = isEx() ? EXAMS() : DASH;
+});
 
 setInterval(() => {
+  if (exOpen()) return tickExam();
   const el = document.getElementById('timer');
+  if (!el && !PREFS.practice.timer && S?.items.length && !finished) return wattleStuckCheck(elapsedSeconds(state(S.items[idx].id)));
   if (!el || !S?.items.length || finished) return;
   const sec = elapsedSeconds(state(S.items[idx].id));
   el.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -580,6 +686,7 @@ function wattleStuck(force = false) {
 }
 
 function wattleStuckCheck(/** @type {number} */ sec) {
+  if (isEx()) return; // nobody interrupts an exam
   const it = S.items[idx];
   const s = state(it.id);
   if (s.result || s.marking || (isHw() && it.answer) || (!isHw() && it.done && s.result)) return;
@@ -740,6 +847,188 @@ async function trySimilar(/** @type {number} */ i, /** @type {HTMLButtonElement}
   go(S.items.length - 1);
 }
 
+// ---- Practice exams: the clock, reading time, answers and flags -------------------------------
+
+/** This device's clock minus the server's, so the time left is the server's. */
+let clockSkew = 0;
+/** Answers and flags on their way to the server. @type {Set<Promise<any>>} */
+const exSaves = new Set();
+const exNow = () => Date.now() - clockSkew;
+const exReading = () => exOpen() && !!S.exam.readingEndsAt && exNow() < S.exam.readingEndsAt;
+/** Milliseconds of writing time left (untimed exams: 0). */
+const exLeft = () => (S.exam.endsAt ? Math.max(0, S.exam.endsAt - exNow()) : 0);
+const clock = (/** @type {number} */ ms) => {
+  const t = Math.ceil(ms / 1000);
+  const h = Math.floor(t / 3600);
+  return `${h ? `${h}:` : ''}${String(Math.floor((t % 3600) / 60)).padStart(h ? 2 : 1, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+const leftText = (/** @type {number} */ ms) => (ms < 90_000 ? `${Math.ceil(ms / 1000)} seconds` : `${Math.round(ms / 60_000)} minutes`);
+let wasReading = false;
+let handingIn = false;
+const warned = new Set();
+
+function tickExam() {
+  if (!exOpen()) return;
+  const el = document.getElementById('xtime');
+  const reading = exReading();
+  if (reading) {
+    wasReading = true;
+    const left = clock(S.exam.readingEndsAt - exNow());
+    if (el) el.textContent = `Reading ${left}`;
+    const rt = document.getElementById('rt-left');
+    if (rt) rt.textContent = `${left} until you can write`;
+    return;
+  }
+  if (wasReading) {
+    wasReading = false;
+    toast('Reading time is over. You can start writing.');
+    if (!hwView) renderAnswer();
+  }
+  if (!S.exam.endsAt) {
+    if (el) el.textContent = `${clock(exNow() - S.exam.startedAt)} so far`;
+    return;
+  }
+  const left = exLeft();
+  if (el) el.textContent = clock(left);
+  document.getElementById('xclock')?.classList.toggle('low', left < 300_000);
+  if (PREFS.exam.warnings)
+    for (const m of [10, 5, 1])
+      if (left <= m * 60_000 && left > m * 60_000 - 20_000 && !warned.has(m) && S.exam.endsAt - S.exam.startedAt > m * 60_000 * 1.5) {
+        warned.add(m);
+        toast(`${m} minute${m === 1 ? '' : 's'} left.`);
+      }
+  if (left <= 0 && !handingIn) timeUp();
+}
+
+/** Time's up: whatever is there goes in. */
+async function timeUp() {
+  handingIn = true;
+  await works?.flush();
+  await Promise.all(exSaves);
+  const { status } = await api(`/api/v1/exams/${encodeURIComponent(S.assignment.id)}/submit`, { method: 'POST' }).catch(() => ({ status: 0 }));
+  if (status !== 200) {
+    toast("Time's up, but it could not be handed in. Trying again…", false);
+    setTimeout(() => (handingIn = false), 5000);
+    return;
+  }
+  st.clear();
+  if ($('leave-dlg').open) $('leave-dlg').close();
+  await load(null, true);
+  handingIn = false;
+  toast("Time's up. Your exam has been handed in.");
+}
+
+async function saveInExam(/** @type {any} */ body) {
+  const p = api(`/api/v1/exams/${encodeURIComponent(S.assignment.id)}/answer`, { method: 'PUT', body: JSON.stringify(body) }).catch(() => ({ status: 0, data: {} }));
+  exSaves.add(p);
+  const { status, data } = await p;
+  exSaves.delete(p);
+  if (status === 200) return true;
+  if (data.error === 'time_up' || data.error === 'already_submitted') await load(null, true);
+  else toast('That did not save. Check your connection and try again.', false);
+  return false;
+}
+
+/** Choosing an option saves it; choosing it again rubs it out. */
+async function pickInExam(/** @type {any} */ it, /** @type {any} */ s, /** @type {string} */ o) {
+  const before = it.answer?.selectedOption ?? null;
+  const next = before === o ? null : o;
+  const show = (/** @type {string | null} */ v) => {
+    s.selected = v ?? undefined;
+    it.answer = v ? { selectedOption: v } : null;
+    renderSetbar();
+    if (S.items[idx] === it && !hwView) renderAnswer();
+  };
+  show(next);
+  if (!(await saveInExam({ questionId: it.id, selectedOption: next })) && exOpen()) show(before);
+}
+
+async function flagQuestion(/** @type {number} */ i, /** @type {boolean} */ on, draw = true) {
+  const it = S.items[i];
+  it.flagged = on;
+  if (on) hwPicked.add(i);
+  else hwPicked.delete(i);
+  if (draw) {
+    renderSetbar();
+    renderActions();
+  }
+  await saveInExam({ questionId: it.id, flagged: on });
+}
+
+/** What a teacher (or the student) gave a written question. */
+function markedBox(/** @type {any} */ it) {
+  const m = it.answer;
+  if (m?.markedBy !== 'teacher') return '';
+  return `<div class="tmark"><b>${m.marks} / ${m.of}</b><div><span>Marked by your teacher</span>${m.comment ? `<p>${esc(m.comment)}</p>` : ''}</div></div>`;
+}
+
+// ---- A note to yourself, and reporting a problem ------------------------------------------------
+
+/** @type {Map<string, string>} */ const notes = new Map();
+function wireQuestionTools(/** @type {any} */ it) {
+  $('q-report').addEventListener('click', () => reportProblem(it));
+  const b = $('q-note');
+  if (!b) return;
+  const box = $('qnote');
+  let timer = 0;
+  const open = async (/** @type {boolean} */ focus) => {
+    box.hidden = false;
+    b.setAttribute('aria-expanded', 'true');
+    box.innerHTML = `<label for="qnote-t">My note <span id="qnote-s">Only you can see this. It's here every time this question comes up.</span></label><textarea id="qnote-t" maxlength="2000" placeholder="What tripped you up? What would you do next time?"></textarea>`;
+    const t = $('qnote-t');
+    t.value = notes.get(it.id) ?? '';
+    if (focus) t.focus();
+    t.addEventListener('input', () => {
+      notes.set(it.id, t.value);
+      clearTimeout(timer);
+      timer = /** @type {any} */ (setTimeout(async () => {
+        const { status } = await api(`/api/v1/questions/${encodeURIComponent(it.id)}/note`, { method: 'PUT', body: JSON.stringify({ note: t.value }) }).catch(() => ({ status: 0 }));
+        const el = document.getElementById('qnote-s');
+        if (el) el.textContent = status === 200 ? 'Saved' : 'Not saved. Check your connection.';
+      }, 700));
+    });
+  };
+  b.addEventListener('click', () => {
+    if (box.hidden) return open(true);
+    box.hidden = true;
+    b.setAttribute('aria-expanded', 'false');
+  });
+  // A note written before shows by itself once the question has been answered.
+  (async () => {
+    if (!notes.has(it.id)) {
+      const { status, data } = await api(`/api/v1/questions/${encodeURIComponent(it.id)}/note`).catch(() => ({ status: 0, data: null }));
+      if (status !== 200) return;
+      notes.set(it.id, data.note);
+    }
+    if (notes.get(it.id) && b.isConnected) {
+      b.classList.add('on');
+      if (box.hidden && statusOf(it)) open(false);
+    }
+  })();
+}
+
+function reportProblem(/** @type {any} */ it) {
+  const d = $('report-dlg');
+  $('rep-ref').textContent = it.ref;
+  const f = /** @type {HTMLFormElement} */ ($('report-form'));
+  f.reset();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const kind = new FormData(f).get('kind');
+    if (!kind) return ($('rep-err').textContent = 'Choose what is wrong first.');
+    $('rep-err').textContent = '';
+    $('rep-send').disabled = true;
+    const { status, data } = await api(`/api/v1/questions/${encodeURIComponent(it.id)}/report`, { method: 'POST', body: JSON.stringify({ kind, body: new FormData(f).get('body') }) }).catch(() => ({ status: 0, data: {} }));
+    $('rep-send').disabled = false;
+    if (status !== 200) return ($('rep-err').textContent = data.error === 'too_many' ? "That's a lot of reports for one day. Try again tomorrow." : 'It did not send. Check your connection and try again.');
+    d.close();
+    toast("Thanks. We'll take a look at this question.");
+  };
+  $('rep-err').textContent = '';
+  d.showModal();
+}
+$('rep-cancel').addEventListener('click', () => $('report-dlg').close());
+
 // ---- Homework: review, hand in, results -------------------------------------------------------
 // After the last question (or "Review & hand in" in the focus bar) the student lands on a review
 // screen: tick the questions they want another look at, or open any one. Hand in goes to a
@@ -783,6 +1072,7 @@ function hwScreen(/** @type {string} */ view) {
   }
   if (pad && cur) cur.ink = pad.value;
   if (S.items[idx]) syncWorking(S.items[idx]);
+  works?.flush();
   pad = null;
   hwView = view;
   hwQueue = [];
@@ -811,7 +1101,7 @@ function hwDraft(/** @type {any} */ it) {
     const pick = s.result || it.answer ? (it.answer?.selectedOption ?? s.selected) : null;
     return pick ? { ok: true, text: `Answer saved: <b>${esc(pick)}</b>` } : { ok: false, text: 'No answer yet' };
   }
-  return s.ink?.length ? { ok: true, text: 'Working started' } : { ok: null, text: 'Written: marked after hand-in' };
+  return hasWork(works?.works.get(it.id)) || it.worked || s.ink?.length ? { ok: true, text: 'Working saved' } : { ok: null, text: isEx() ? 'No working yet' : 'Written: marked after hand-in' };
 }
 
 function hwReview() {
@@ -824,10 +1114,10 @@ function hwReview() {
   const mcDone = items.filter((/** @type {any} */ it, /** @type {number} */ i) => it.format === 'multiple_choice' && drafts[i].ok).length;
   const written = items.length - mcs.length;
   const missing = items.map((/** @type {any} */ it, /** @type {number} */ i) => (it.format === 'multiple_choice' && !drafts[i].ok ? i : -1)).filter((/** @type {number} */ i) => i >= 0);
-  const due = a.dueAt ? `${a.overdue ? 'Was due' : 'Due'} ${esc(fmtDue(a.dueAt))}` : 'No due date';
+  const due = isEx() ? (S.exam.endsAt ? 'The clock is still running' : 'No time limit') : a.dueAt ? `${a.overdue ? 'Was due' : 'Due'} ${esc(fmtDue(a.dueAt))}` : 'No due date';
   $('qcard').className = 'card hw-hero fade';
   $('qcard').innerHTML = `<small>${esc(a.className)} · ${due}</small><h2>${missing.length ? 'Nearly there' : 'Ready to hand in?'}</h2>
-    <p>${missing.length ? `${qList(missing)} ${missing.length === 1 ? 'has' : 'have'} no answer yet. Tick anything you want another look at, then hand it in.` : 'Tick any question you want another look at, or hand it in when you\'re happy.'}</p>
+    <p>${missing.length ? `${qList(missing)} ${missing.length === 1 ? 'has' : 'have'} no answer yet. ${isEx() ? 'Flagged questions are ticked below.' : 'Tick anything you want another look at, then hand it in.'}` : isEx() ? 'Use any time left to check your work. Flagged questions are ticked below.' : 'Tick any question you want another look at, or hand it in when you\'re happy.'}</p>
     <div class="hw-stats"><div><b>${mcDone}/${mcs.length}</b><span>multiple choice answered</span></div>${written ? `<div><b>${written}</b><span>written, marked after hand-in</span></div>` : ''}<div><b>${items.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + it.marks, 0)}</b><span>marks in total</span></div></div>
     <img class="hw-wattle" src="/wattle/checklist.webp" alt="" width="240" height="240">`;
   const rows = items.map((/** @type {any} */ it, /** @type {number} */ i) => {
@@ -852,6 +1142,7 @@ function hwReview() {
   $('abody').querySelectorAll('[data-pick]').forEach((/** @type {HTMLInputElement} */ c) =>
     c.addEventListener('change', () => {
       const i = Number(c.dataset.pick);
+      if (isEx()) flagQuestion(i, c.checked, false);
       if (c.checked) hwPicked.add(i);
       else hwPicked.delete(i);
       c.closest('.hw-row')?.classList.toggle('picked', c.checked);
@@ -860,6 +1151,7 @@ function hwReview() {
   );
   $('abody').querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.open))));
   $('abar').innerHTML = `<button type="button" class="btn ghost" id="hw-picked"></button><span class="sp"></span>${a.canSubmit ? `<button type="button" class="btn go" id="hw-handin">Hand in${ICON.arrow}</button>` : `<a class="btn go" href="${DASH}">Back to dashboard</a>`}`;
+  works?.flush();
   syncPicked();
   $('hw-picked').addEventListener('click', () => {
     const q = [...hwPicked].sort((x, y) => x - y);
@@ -880,8 +1172,8 @@ function hwConfirm() {
   const missing = mcIdx.filter((/** @type {number} */ i) => !drafts[i].ok);
   const written = items.length - mcIdx.length;
   $('qcard').className = 'card hw-hero confirm fade';
-  $('qcard').innerHTML = `<small>${esc(S.title)}</small><h2>Hand in your homework?</h2>
-    <p>Once it's in, your answers are locked and your teacher can see them. Then you'll see which ones you got right.</p>
+  $('qcard').innerHTML = `<small>${esc(S.title)}</small><h2>Hand in your ${what()}?</h2>
+    <p>${isEx() ? "Once it's in, your answers are locked. Then you mark your written answers and see how you went." : "Once it's in, your answers are locked and your teacher can see them. Then you'll see which ones you got right."}</p>
     <img class="hw-wattle" src="/wattle/checklist.webp" alt="" width="240" height="240">`;
   const line = (/** @type {string} */ cls, /** @type {string} */ icon, /** @type {string} */ html) => `<li class="${cls}"><i>${icon}</i><div>${html}</div></li>`;
   const lines = [];
@@ -893,8 +1185,9 @@ function hwConfirm() {
     );
   }
   if (written) lines.push(line('info', ICON.eye, `<b>${fmt(written, 'written question')}.</b> ${writtenNote()}`));
+  if (isEx() && S.exam.endsAt) lines.push(line('ok', ICON.clock, `<b>${leftText(exLeft())} left.</b> Worth one more check?`));
   if (a.dueAt) lines.push(a.overdue ? line('warn', ICON.clock, `<b>This is late.</b> It was due ${esc(fmtDue(a.dueAt))}, so your teacher will see it as a late hand-in.`) : line('ok', ICON.clock, `<b>On time.</b> Due ${esc(fmtDue(a.dueAt))}.`));
-  if (hwPicked.size) lines.push(line('info', ICON.eye, `You ticked ${qList([...hwPicked].sort((x, y) => x - y))} to review. <button type="button" class="btn link sm" id="hw-back2">Review ${hwPicked.size === 1 ? 'it' : 'them'} first</button>`));
+  if (hwPicked.size) lines.push(line('info', ICON.eye, `You ${isEx() ? 'flagged' : 'ticked'} ${qList([...hwPicked].sort((x, y) => x - y))} to review. <button type="button" class="btn link sm" id="hw-back2">Review ${hwPicked.size === 1 ? 'it' : 'them'} first</button>`));
   $('abody').innerHTML = `<div class="panel hw-check fade"><h3>Before you hand it in</h3><ul>${lines.join('')}</ul><p class="small muted" style="margin:12px 0 0">You can't change answers after this.</p></div>`;
   $('abody').querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.open))));
   $('hw-back2')?.addEventListener('click', hwReview);
@@ -907,7 +1200,13 @@ async function hwSubmit() {
   const b = /** @type {HTMLButtonElement} */ ($('hw-submit'));
   b.disabled = true;
   b.textContent = 'Handing in…';
-  const { status, data } = await api(`/api/v1/assignments/${encodeURIComponent(S.assignment.id)}/submit`, { method: 'POST' });
+  if (works && !(await works.flush())) {
+    b.disabled = false;
+    b.innerHTML = `Hand it in${ICON.arrow}`;
+    return toast("Some working hasn't saved yet. Check your connection and try again.", false);
+  }
+  await Promise.all(exSaves);
+  const { status, data } = await api(`/api/v1/${isEx() ? 'exams' : 'assignments'}/${encodeURIComponent(S.assignment.id)}/submit`, { method: 'POST' });
   if (status !== 200) {
     b.disabled = false;
     b.innerHTML = `Hand it in${ICON.arrow}`;
@@ -917,8 +1216,9 @@ async function hwSubmit() {
   st.clear();
   for (const [id, ink] of keep) if (ink?.length) state(id).ink = ink;
   hwPicked.clear();
+  const exam = isEx();
   await load(null, true);
-  toast('Handed in. Your teacher can see it now.');
+  toast(exam ? 'Handed in. Mark your written answers to see your score.' : 'Handed in. Your teacher can see it now.');
 }
 
 /** After hand-in: each question's result, or what still has to happen to it. */
@@ -927,7 +1227,7 @@ function hwStatus(/** @type {any} */ it) {
   const r = s.result && !s.result.hidden ? { m: s.result.marksAwarded, of: s.result.marksAvailable } : it.answer?.marks != null ? { m: it.answer.marks, of: it.answer.of } : null;
   if (r) return { k: r.m >= r.of ? 'full' : r.m > 0 ? 'part' : 'zero', ...r };
   if (it.format === 'multiple_choice') return { k: 'missed', m: 0, of: it.marks };
-  return { k: S.assignment.solutionsVisible && it.hasSolution ? 'tomark' : 'teacher', m: null, of: it.marks };
+  return { k: S.assignment.solutionsVisible && it.hasSolution && s.solError !== 'hidden' ? 'tomark' : 'teacher', m: null, of: it.marks };
 }
 
 let hwFilter = 'all';
@@ -948,11 +1248,14 @@ function hwResults() {
   const heading = !of ? 'Handed in' : pct >= 80 ? 'Great work' : pct >= 50 ? 'Handed in' : "Handed in. Let's learn from it";
   const sub = [`${right} right`, learn.length ? `${learn.length} to learn from` : '', toMark.length ? `${toMark.length} for you to mark` : '', teacher ? `${teacher} with your teacher` : ''].filter(Boolean).join(', ');
   const when = a.submittedAt ? fmtDue(a.submittedAt) : '';
+  const st8 = isEx() ? S.exam.state : null;
+  const vs = st8 && !toMark.length && of ? ` The state averaged <b>${st8.pct}%</b> on these questions${pct > st8.pct ? `, so you're ${pct - st8.pct} above.` : '.'}` : '';
+  const used = isEx() ? Math.max(1, Math.round((a.submittedAt - (S.exam.readingEndsAt ?? S.exam.startedAt)) / 60000)) : 0;
   $('qcard').className = `card hw-hero results ${of && pct >= 80 ? 'great' : ''} fade`;
   $('qcard').innerHTML = `<small>${esc(S.title)} · ${esc(a.className)}${when ? ` · handed in ${esc(when)}` : ''}</small><h2>${heading}</h2>
     <div class="hw-score"><div class="hw-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * pct) / 100} ${C}"/></svg><div class="c"><b>${of ? got : '–'}</b><span>of ${of || '–'}</span></div></div>
-      <p>${of ? `<b>${pct}%</b> of the marks so far. ` : ''}${sub}.</p></div>
-    <div class="hw-stats"><div><b>${right}</b><span>right</span></div><div><b>${learn.length}</b><span>to learn from</span></div><div><b>${toMark.length + teacher}</b><span>still to mark</span></div></div>
+      <p>${of ? `<b>${pct}%</b> of the marks so far. ` : ''}${sub}.${vs}</p></div>
+    <div class="hw-stats"><div><b>${right}</b><span>right</span></div><div><b>${learn.length}</b><span>to learn from</span></div>${isEx() && !toMark.length ? `<div><b>${used < 600 ? used : '–'}</b><span>minutes used</span></div>` : `<div><b>${toMark.length + teacher}</b><span>still to mark</span></div>`}</div>
     <img class="hw-wattle" src="/wattle/${pct >= 80 ? 'cheer' : learn.length ? 'you-got-this' : 'happy'}.webp" alt="" width="240" height="240" onerror="this.src='/wattle/happy.webp'">`;
   const rowFor = (/** @type {any} */ it, /** @type {number} */ i) => {
     const r = res[i];
@@ -964,7 +1267,8 @@ function hwResults() {
       const pick = it.answer?.selectedOption;
       const ans = s.solution?.correctOption;
       what = r.k === 'missed' ? 'No answer' : r.k === 'full' ? `You chose <b>${esc(pick ?? '')}</b>` : `You chose <b>${esc(pick ?? '')}</b>${ans ? ` · answer <b>${esc(ans)}</b>` : ''}`;
-    } else what = r.k === 'tomark' ? 'Mark it against the solution' : r.k === 'teacher' ? writtenNote().replace(/ them\./, ' it.') : r.k === 'full' ? 'Full marks' : 'Part marks';
+    } else if (it.answer?.markedBy === 'teacher') what = it.answer.comment ? `Your teacher: “${esc(it.answer.comment)}”` : 'Marked by your teacher';
+    else what = r.k === 'tomark' ? 'Mark it against the solution' : r.k === 'teacher' ? writtenNote().replace(/ them\./, ' it.') : r.k === 'full' ? 'Full marks' : 'Part marks';
     const btn = r.k === 'tomark' ? 'Mark it' : r.k === 'full' ? 'See solution' : r.k === 'teacher' ? 'View' : 'Learn more';
     const score = r.m != null ? `${r.m} / ${r.of}` : '–';
     return `<div class="qr hw-res" data-k="${r.k}"><span class="qn ${cls}" aria-label="Question ${i + 1}">${icon}</span>
@@ -990,8 +1294,9 @@ function hwResults() {
     $('abody').querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.open))));
   };
   draw();
+  const back = isEx() ? { href: EXAMS(), label: 'Back to exams' } : { href: DASH, label: 'Back to dashboard' };
   const first = toMark.length ? { q: toMark, label: 'Mark written answers' } : learn.length ? { q: learn, label: 'Learn from mistakes' } : null;
-  $('abar').innerHTML = `<a class="btn ghost" href="${DASH}">Back to dashboard</a><span class="sp"></span>${first ? `<button type="button" class="btn go" id="hw-walk">${first.label}${ICON.arrow}</button>` : `<a class="btn go" href="${DASH}">Done${ICON.arrow}</a>`}`;
+  $('abar').innerHTML = `<a class="btn ghost" href="${back.href}">${back.label}</a><span class="sp"></span>${first ? `<button type="button" class="btn go" id="hw-walk">${first.label}${ICON.arrow}</button>` : `<a class="btn go" href="${back.href}">Done${ICON.arrow}</a>`}`;
   $('hw-walk')?.addEventListener('click', () => {
     if (!first) return;
     go(first.q[0]);
@@ -1006,7 +1311,7 @@ function hwResults() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (!S || finished || e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!S || finished || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
   const it = S.items[idx];
   const k = e.key.toUpperCase();
   if (it?.format === 'multiple_choice' && it.options.includes(k)) {
@@ -1014,6 +1319,7 @@ document.addEventListener('keydown', (e) => {
     if (b && !b.disabled) b.click();
   } else if (e.key === 'ArrowRight') go(idx + 1);
   else if (e.key === 'ArrowLeft') go(idx - 1);
+  else if (k === 'F' && exOpen()) flagQuestion(idx, !it.flagged);
   else if (e.key === 'Enter' && !$('fsheet').hidden && !(e.target instanceof HTMLButtonElement)) $('fb-next')?.click();
   else if (e.key === 'Enter' && document.getElementById('check') && !(/** @type {HTMLButtonElement} */ ($('check')).disabled)) $('check').click();
   else if (e.key === 'Escape' && !$('fsheet').hidden) hideFeedback();
@@ -1074,7 +1380,8 @@ async function syncWorking(/** @type {any} */ it) {
 async function load(/** @type {number | null} */ at = null, toResults = false) {
   const q = new URLSearchParams();
   for (const k of ['mode', 'subject', 'chapter', 'assignment']) if (params.get(k)) q.set(k, /** @type {string} */ (params.get(k)));
-  const { status, data } = await api(`/api/v1/practice/session?${q}`);
+  const examId = params.get('exam');
+  const { status, data } = await api(examId ? `/api/v1/exams/${encodeURIComponent(examId)}` : `/api/v1/practice/session?${q}`);
   if (status !== 200) {
     const msg = /** @type {Record<string, string>} */ ({ students_only: 'Practice sets are for student accounts.', chapter_locked: "Your teacher hasn't opened this area of study yet.", not_found: "That set doesn't exist or isn't open yet." })[data.error] ?? 'This set could not load.';
     $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="${DASH}">← Dashboard</a><div class="ti"><h1>${esc(msg)}</h1></div>`;
@@ -1083,6 +1390,13 @@ async function load(/** @type {number | null} */ at = null, toResults = false) {
     return;
   }
   S = data;
+  works = isHw() ? new WorkStore(isEx() ? 'exam' : 'homework', S.assignment.id, api) : null;
+  if (isEx()) {
+    clockSkew = Date.now() - S.exam.now;
+    hwPicked.clear();
+    S.items.forEach((/** @type {any} */ it, /** @type {number} */ i) => it.flagged && hwPicked.add(i));
+    document.title = `${S.title} | vprepcaa`;
+  }
   await loadRefs();
   if (!S.items.length) {
     $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="${DASH}">← Dashboard</a><div class="ti"><h1>${esc(S.title)}</h1><div class="sub">Nothing to do here right now.</div></div>`;

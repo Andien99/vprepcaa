@@ -3,6 +3,7 @@
 // /practice/?demo=student. Never used on vprepcaa.com. Every name and number is invented,
 // and the questions are written for the demo, not taken from VCAA papers.
 import { demoAllowed } from './demo-teacher.js';
+import { demoExamApi, demoExamMark } from './demo-exams.js';
 
 export const DEMO_STUDENT = new URLSearchParams(location.search).get('demo') === 'student' && demoAllowed();
 /** Which made-up situation the dashboard shows: today | streak | new | done */
@@ -168,9 +169,9 @@ const EXTRA = [
       { label: 'b', marks: 1, solution: '1.004 × 8000 − 300 = **$7732**', notes: '', avg: 0.6, zeroPct: 35 },
     ] },
 ];
-const ALL = [...Q, ...EXTRA];
+export const ALL = [...Q, ...EXTRA];
 /** Question view, the shape the worker sends. */
-const view = (/** @type {any} */ q, /** @type {boolean} */ hw = false) => ({
+export const view = (/** @type {any} */ q, /** @type {boolean} */ hw = false) => ({
   id: q.id, ref: q.ref, subjectId: 'demo-gen', exam: 'E1', marks: q.marks, format: q.format, options: q.options, topic: q.topic, difficulty: q.difficulty,
   statePct: q.statePct, image: qImage(q.ref, q.text, q.opts ?? null), hasSolution: true, kind: hw ? null : (q.kind ?? null), done: false, last: null, ...(hw ? { answer: null } : {}),
 });
@@ -211,6 +212,8 @@ export async function demoApi(/** @type {string} */ path, /** @type {RequestInit
   await new Promise((r) => setTimeout(r, 120));
   const url = new URL(path, location.origin);
   const ok = (/** @type {any} */ data) => ({ status: 200, data });
+  const fromExams = await demoExamApi(url, init);
+  if (fromExams) return fromExams;
   if (url.pathname === '/api/v1/practice/session') return ok(demoSession());
   if (url.pathname === '/api/v1/reference/ids') return ok({ allowed: true, rule: 'One bound reference is allowed in both exams.', exams: ['E1', 'E2'], items: [...demoRefs].map(([questionId, id]) => ({ questionId, id })) });
   if (url.pathname === '/api/v1/reference/items' && init.method === 'POST') {
@@ -249,6 +252,7 @@ export async function demoApi(/** @type {string} */ path, /** @type {RequestInit
     if (b.assignmentId && q.format === 'multiple_choice') return { status: 409, data: { error: 'already_submitted' } };
     const m = q.format === 'multiple_choice' ? (b.selectedOption === q.correct ? 1 : 0) : (b.partMarks ?? []).reduce((/** @type {number} */ n, /** @type {number} */ x) => n + x, 0);
     if (b.assignmentId) HW.answers.set(q.id, { selectedOption: null, marks: m });
+    if (b.examId) demoExamMark(b.examId, q.id, m);
     const back = m >= q.marks ? 7 : 1;
     return ok({ marksAwarded: m, marksAvailable: q.marks, isCorrect: m >= q.marks, correctOption: q.correct ?? null, optionSplit: q.split ? { pcts: q.split, full: true } : undefined, nextDue: addDays(ymd(Date.now()), back) });
   }
