@@ -76,6 +76,12 @@ img { -webkit-user-drag: none; }
 .site-header .btn:not(.btn-secondary) { background: #fff; color: var(--accent); border: 0; font-weight: 600; box-shadow: 0 6px 16px -8px rgba(0, 40, 120, .6); }
 .site-header .btn:not(.btn-secondary):hover { background: #f1f6ff; }
 
+button.avatar { padding: 0; cursor: pointer; font-size: 1rem; } button.avatar:hover { background: rgba(255,255,255,.4); } button.avatar:focus-visible { outline-color: #fff; border-radius: 50%; }
+.account-menu { position: fixed; inset: auto; margin: 0; width: 236px; padding: 8px; border: 1px solid var(--rule); border-radius: 16px; background: var(--sheet); color: var(--ink); box-shadow: var(--shadow-lift); }
+.account-menu p { margin: 0 0 6px; padding: 6px 10px 10px; border-bottom: 1px solid var(--rule); } .account-menu p b { display: block; } .account-menu small { color: var(--ink-2); overflow-wrap: anywhere; }
+.account-menu a, .account-menu button { display: block; width: 100%; text-align: left; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; text-decoration: none; cursor: pointer; }
+.account-menu a:hover, .account-menu button:hover { background: var(--soft); }
+
 /* Buttons: Wattle blue with a little press-down edge, like the onboarding */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; background: var(--accent-fill); color: #fff; border: 1px solid var(--accent); border-radius: 12px; padding: .55rem 1.1rem; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; text-align: center;
   box-shadow: 0 3px 0 var(--accent-edge), 0 10px 20px -12px rgba(21, 112, 255, .9); transition: transform .08s, box-shadow .08s, background .2s; }

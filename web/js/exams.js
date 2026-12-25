@@ -151,7 +151,7 @@ async function load(/** @type {string} */ c) {
   if (c !== code) custom.areas = [];
   code = c;
   try {
-    localStorage.setItem('vprepcaa.subject', c);
+    localStorage.setItem('vprepcaa.dashSubject', c);
   } catch {
     /* private mode */
   }
@@ -188,7 +188,7 @@ async function start() {
     document.querySelector('.ex-side')?.remove();
     return;
   }
-  const want = params.get('subject') ?? localStorage.getItem('vprepcaa.subject');
+  const want = params.get('subject') ?? localStorage.getItem('vprepcaa.dashSubject');
   load(subjects.find((s) => s.code === want)?.code ?? subjects[0].code);
 }
 start();
