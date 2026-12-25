@@ -74,7 +74,7 @@ export function renderStudentStats(d, extra = {}) {
 
   const qRow = (/** @type {any} */ q) => `<li class="sd-q ${q.result}">
       <span class="pill ${q.result}" title="Latest attempt">${q.got}/${q.of}</span>
-      <span class="t"><b>${esc(q.ref)}</b><span>${q.topicCode ? `<span class="faint">${esc(q.topicCode)}</span> ` : ''}${esc(q.topic ?? 'No topic')}</span></span>
+      <span class="t"><b>${esc(q.ref)}</b><span>${esc(q.topic ?? 'No topic')}</span></span>
       <span class="m">${q.attempts > 1 ? `<span>${q.attempts} tries${q.best > q.got ? ` · best ${q.best}/${q.of}` : ''}</span>` : '<span>1 try</span>'}<span>${esc(shortFmt.format(new Date(q.lastAt)))}</span>
         ${q.solutionViewed ? '<span class="tg line" title="Looked at the solution">Solution seen</span>' : ''}${q.onFixList ? '<span class="tg bad">On fix list</span>' : ''}${q.statePct != null ? `<span class="faint" title="State: share with full marks">State ${q.statePct}%</span>` : ''}</span>
     </li>`;
@@ -128,8 +128,8 @@ export function renderStudentStats(d, extra = {}) {
           .join('')}</div>
       </section>
       <section class="sd-card sd-ch" aria-labelledby="sd-ch-h">
-        <h3 id="sd-ch-h">Chapters covered</h3>
-        <p class="sub">Share of each chapter's questions they have tried</p>
+        <h3 id="sd-ch-h">Areas of study covered</h3>
+        <p class="sub">Share of each area's questions they have tried</p>
         <ul>${d.chapters
           .map((/** @type {any} */ c) => {
             const p = c.total ? Math.min(100, Math.round((100 * c.tried) / c.total)) : 0;
@@ -157,7 +157,7 @@ export function renderStudentStats(d, extra = {}) {
             const weak = t.pct != null && t.pct < 50 && t.answers >= 2;
             const diff = t.pct != null && t.classPct != null ? t.pct - t.classPct : null;
             return `<li class="${weak ? 'weak' : ''}" title="${esc(t.title)}: ${t.pct ?? '–'}% over ${plural(t.answers, 'answer')}${t.classPct != null ? `, class ${t.classPct}%` : ''}">
-              <div class="t"><span class="nm">${t.code ? `<span class="faint">${esc(t.code)}</span> ` : ''}${esc(t.title)}</span>${weak ? '<span class="tg bad">Struggling</span>' : ''}<b class="num">${t.pct ?? '–'}%</b></div>
+              <div class="t"><span class="nm">${esc(t.title)}</span>${weak ? '<span class="tg bad">Struggling</span>' : ''}<b class="num">${t.pct ?? '–'}%</b></div>
               <div class="track"><i class="v ${band(t.pct)}" style="width:${t.pct ?? 0}%"></i>${t.classPct != null ? `<span class="cl" style="left:${t.classPct}%"></span>` : ''}</div>
               <div class="m">${plural(t.questions, 'question')} · ${plural(t.answers, 'answer')}${t.notRight ? ` · <span class="bad">${t.notRight} not right yet</span>` : ''}${diff != null ? ` · ${diff >= 0 ? `${diff} above` : `${-diff} below`} the class` : ''}</div>
             </li>`;

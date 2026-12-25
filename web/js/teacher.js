@@ -1,6 +1,7 @@
 // Teacher dashboard (/student/ for teachers): one class at a glance.
 // Renders GET /api/v1/classes/:id/overview (or the demo data on previews) into #teacher-area.
 
+import { mountClassNotices } from './notices.js';
 import { renderStudentStats, wireStudentStats } from './teacher-student.js';
 
 const TZ = 'Australia/Melbourne';
@@ -101,6 +102,10 @@ export function mountTeacherDashboard(opts) {
           <div class="card-h"><h2 id="td-hw-h">Homework</h2><span class="muted small"><span id="td-hw-n"></span> <a id="td-hw-set" href="#">Set homework</a></span></div>
           <div id="td-hw"></div>
         </section>
+        <section class="card" aria-labelledby="td-nt-h">
+          <div class="card-h"><h2 id="td-nt-h">Dates and notices</h2></div>
+          <div id="td-notices"></div>
+        </section>
         <section class="card" aria-labelledby="td-rc-h">
           <div class="card-h"><h2 id="td-rc-h">Latest answers</h2></div>
           <div id="td-recent" class="td-recent"></div>
@@ -147,11 +152,12 @@ export function mountTeacherDashboard(opts) {
   function renderTiles() {
     const s = state.data?.summary;
     const tile = (/** @type {string} */ v, /** @type {string} */ small, /** @type {string} */ label, cls = '') => `<div class="tile ${cls}"><b>${v}<small>${small}</small></b><span>${label}</span></div>`;
+    const next = (state.data?.homework ?? []).find((/** @type {any} */ h) => h.toMark);
     $('td-tiles').innerHTML = s
       ? tile(String(s.activeThisWeek), ` / ${s.students}`, 'Practised this week') +
         tile(String(s.answersThisWeek), '', 'Answers this week') +
         tile(s.marksPct == null ? '–' : String(s.marksPct), s.marksPct == null ? '' : '%', 'Class marks, last 2 weeks') +
-        tile(String(s.toMark), '', 'Homework to mark', s.toMark ? 'hot' : '')
+        (next ? `<a class="tile hot" href="${markUrl(next.id)}"><b>${s.toMark}</b><span>Homework to mark</span></a>` : tile(String(s.toMark), '', 'Homework to mark'))
       : '<div class="skel" style="min-height:84px;grid-column:1/-1"></div>';
   }
 
@@ -223,7 +229,7 @@ export function mountTeacherDashboard(opts) {
     const t = (state.data?.topics ?? []).filter((/** @type {any} */ x) => x.answers >= 2).slice(0, 5);
     $('td-topics').innerHTML = t.length
       ? `<ul class="td-topics">${t
-          .map((/** @type {any} */ x) => `<li><div class="t"><span>${x.code ? `<span class="faint">${esc(x.code)}</span> ` : ''}${esc(x.title)}</span><b class="num">${x.pct}%</b></div>
+          .map((/** @type {any} */ x) => `<li><div class="t"><span>${esc(x.title)}</span><b class="num">${x.pct}%</b></div>
             <span class="bar ${x.pct < 50 ? 'low' : x.pct < 75 ? 'mid' : ''}"><i style="width:${x.pct}%"></i></span>
             <div class="m">${x.students} student${x.students === 1 ? '' : 's'} · ${x.answers} answers${x.chapter ? ` · ${esc(x.chapter)}` : ''}</div></li>`)
           .join('')}</ul>`
@@ -231,6 +237,7 @@ export function mountTeacherDashboard(opts) {
   }
 
   /** The homework page for this class, optionally opening one homework to edit. */
+  const markUrl = (/** @type {string} */ id) => `/marking/?homework=${encodeURIComponent(id)}${opts.demo ? '&demo=teacher' : ''}`;
   function hwUrl(/** @type {string} */ edit = '') {
     const q = new URLSearchParams({ class: state.classId ?? '' });
     if (edit) q.set('edit', edit);
@@ -252,7 +259,7 @@ export function mountTeacherDashboard(opts) {
             return `<div class="hwrow"><div><a class="t" href="${hwUrl(h.id)}">${esc(h.title)}</a>
               <div class="m"><span>${h.dueAt ? `${past ? 'Was due' : 'Due'} ${esc(dueFmt.format(new Date(h.dueAt)))}` : 'No due date'}</span><span>${h.questions} question${h.questions === 1 ? '' : 's'}</span>${h.avgPct != null ? `<span>Average ${h.avgPct}%</span>` : ''}</div></div>
               <div class="hwn"><b class="num">${h.handedIn}</b><small>/${h.students}</small><span>handed in</span></div>
-              ${h.toMark ? `<span class="tg warn">${h.toMark} to mark</span>` : h.late ? `<span class="tg line">${h.late} late</span>` : ''}
+              ${h.handedIn ? `<a class="tg ${h.toMark ? 'warn' : 'line'}" href="${markUrl(h.id)}">${h.toMark ? `${h.toMark} to mark` : 'Marks'}</a>` : h.late ? `<span class="tg line">${h.late} late</span>` : ''}
               <span class="bar"><i style="width:${share}%"></i></span></div>`;
           })
           .join('')}</div>`
@@ -296,6 +303,8 @@ export function mountTeacherDashboard(opts) {
       return;
     }
     renderAll();
+    const cls = classes.find((c) => c.id === id);
+    if (cls) mountClassNotices($('td-notices'), cls, !!opts.demo);
   }
 
   root.querySelectorAll('.td-filters button').forEach((b) =>

@@ -12,7 +12,7 @@
   --hl-bg: #ffe3dc;
   --hl-ink: #e2543a;
   --serif: "Instrument Serif", Georgia, "Times New Roman", serif;
-  --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --sans: Calibri, Carlito, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --ease-out: cubic-bezier(.16, 1, .3, 1);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -111,8 +111,8 @@ body {
 .badge .pill { padding: 3px 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.7); font-size: 12px; }
 
 h1 {
-  font-family: var(--serif); font-weight: 400; color: #fff;
-  font-size: clamp(44px, 7.4vw, 86px); line-height: 1.02; letter-spacing: -.5px;
+  font-family: var(--sans); font-weight: 700; color: #fff;
+  font-size: clamp(42px, 7vw, 80px); line-height: 1.02; letter-spacing: -.5px;
   margin: 16px 0 14px;
   text-shadow: 0 2px 30px rgba(0, 60, 160, .18);
 }
@@ -234,7 +234,7 @@ button.btn-main:disabled, a.btn-main[aria-disabled="true"] { opacity: .6; cursor
 .paper::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 9px; background: rgba(0, 25, 80, .35); }
 .paper::after { content: ""; position: absolute; right: 16px; top: 0; bottom: 0; width: 5px; background: #0b2a66; opacity: .55; }
 .paper .k { font-size: 9px; letter-spacing: 1.6px; opacity: .8; }
-.paper .t { font-family: var(--serif); font-size: 19px; line-height: 1.05; margin-top: 6px; }
+.paper .t { font-family: var(--sans); font-weight: 700; font-size: 19px; line-height: 1.05; margin-top: 6px; }
 .paper .y { font-size: 10px; opacity: .85; margin-top: 6px; }
 .paper svg { position: absolute; left: 22px; bottom: 16px; width: 80px; opacity: .9; }
 
@@ -267,7 +267,7 @@ button.btn-main:disabled, a.btn-main[aria-disabled="true"] { opacity: .6; cursor
 @keyframes fill { to { width: var(--w); } }
 .row .n { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.formula { padding: 8px 12px; border-radius: 10px; font-family: var(--serif); font-size: 18px; color: #1b2c48;
+.formula { padding: 8px 12px; border-radius: 10px; font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 18px; color: #1b2c48;
            background: rgba(255,255,255,.88); backdrop-filter: blur(6px); }
 .formula sub { font-size: 11px; }
 
@@ -291,7 +291,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .feature h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
 .feature p { color: var(--muted); font-size: 14.5px; line-height: 1.5; }
 .who { text-align: center; max-width: 620px; margin: 48px auto 0; }
-.who h2 { font-family: var(--serif); font-weight: 400; font-size: 34px; margin-bottom: 8px; }
+.who h2 { font-family: var(--sans); font-weight: 700; font-size: 34px; margin-bottom: 8px; }
 .who p { color: var(--muted); line-height: 1.6; }
 footer { text-align: center; padding: 22px 16px; font-size: 13px; color: var(--muted); border-top: 1px solid #e2eaf5; }
 footer a { color: var(--blue); }

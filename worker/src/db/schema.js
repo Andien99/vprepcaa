@@ -646,6 +646,18 @@ export const dailySets = sqliteTable(
   ],
 );
 
+// Each student's daily-question set-up (migration 0013). Read and checked by worker/src/lib/plan.js.
+export const studyPlans = sqliteTable(
+  'study_plans',
+  {
+    userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+    settingsJson: text('settings_json', { mode: 'json' }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check('ck_study_plans_settings', sql`json_valid(${t.settingsJson}) AND json_type(${t.settingsJson}) = 'object'`)],
+);
+
 // ===========================================================================
 // QUESTION BANK (migration 0008): the Notion question-bank design
 // ===========================================================================
@@ -806,4 +818,92 @@ export const boundReferenceSettings = sqliteTable(
     check('ck_bound_reference_settings_paper', sql`${t.paper} IN ('A4', 'A5')`),
     check('ck_bound_reference_settings_size', sql`${t.size} BETWEEN 0.6 AND 1.4`),
   ],
+);
+
+// ===========================================================================
+// SETTINGS, EXAMS, WORKING, NOTICES, NOTES, REPORTS (migration 0014)
+// ===========================================================================
+
+export const userPreferences = sqliteTable('user_preferences', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  settingsJson: text('settings_json').notNull(),
+  updatedAt: updatedAt(),
+});
+
+export const examSittings = sqliteTable(
+  'exam_sittings',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    subjectId: text('subject_id').notNull().references(() => subjects.id, { onDelete: 'cascade' }),
+    paperId: text('paper_id').references(() => papers.id, { onDelete: 'set null' }), // NULL: a set the student built
+    title: text('title').notNull(),
+    questionsJson: text('questions_json').notNull(),
+    answersJson: text('answers_json').notNull().default('{}'),
+    marksJson: text('marks_json').notNull().default('{}'),
+    readingSeconds: integer('reading_seconds').notNull().default(0),
+    limitSeconds: integer('limit_seconds'), // NULL: no time limit
+    maxScore: real('max_score').notNull(),
+    startedAt: integer('started_at').notNull(),
+    submittedAt: integer('submitted_at'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('ix_exam_sittings_user').on(t.userId, t.subjectId, t.startedAt), index('ix_exam_sittings_paper').on(t.paperId)],
+);
+
+export const questionWorkings = sqliteTable(
+  'question_workings',
+  {
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    context: text('context').notNull(), // 'hw:<assignment id>' | 'ex:<sitting id>'
+    questionId: text('question_id').notNull().references(() => questions.id, { onDelete: 'cascade' }),
+    inkKey: text('ink_key'),
+    typed: text('typed'),
+    photosJson: text('photos_json').notNull().default('[]'),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.context, t.questionId] }), index('ix_question_workings_context').on(t.context)],
+);
+
+export const classNotices = sqliteTable(
+  'class_notices',
+  {
+    id: text('id').primaryKey(),
+    classId: text('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull().default('notice'), // 'notice' | 'sac' | 'exam'
+    title: text('title').notNull(),
+    body: text('body'),
+    eventDate: text('event_date'), // YYYY-MM-DD in Melbourne
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('ix_class_notices_class').on(t.classId, t.eventDate)],
+);
+
+export const questionNotes = sqliteTable(
+  'question_notes',
+  {
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    questionId: text('question_id').notNull().references(() => questions.id, { onDelete: 'cascade' }),
+    body: text('body').notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.questionId] })],
+);
+
+export const questionReports = sqliteTable(
+  'question_reports',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+    questionId: text('question_id').notNull().references(() => questions.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(), // 'image' | 'answer' | 'solution' | 'other'
+    body: text('body'),
+    status: text('status').notNull().default('open'),
+    resolvedBy: text('resolved_by').references(() => user.id, { onDelete: 'set null' }),
+    resolvedAt: integer('resolved_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ix_question_reports_status').on(t.status, t.createdAt), index('ix_question_reports_question').on(t.questionId)],
 );

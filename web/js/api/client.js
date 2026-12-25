@@ -153,3 +153,20 @@ export function welcomeUrl() {
   const here = location.pathname + location.search;
   return here === '/' || here.startsWith('/welcome') ? '/welcome/' : `/welcome/?next=${encodeURIComponent(here)}`;
 }
+
+/**
+ * @typedef {{ cadence: 'daily' | 'weekly', perDay: number, perWeek: number, days: number[], mistakes: boolean, review: boolean,
+ *             level: 'easier' | 'mixed' | 'harder', subjects: Record<string, { on: boolean, areas: string[] }> }} StudyPlan
+ * @typedef {{ code: string, name: string, areas: { code: string, name: string, questions: number }[] }} PlanSubject
+ */
+
+/** The daily-question set-up, with the student's subjects and their areas of study. @returns {Promise<{ plan: StudyPlan, saved: boolean, subjects: PlanSubject[] } | null>} */
+export async function getStudyPlan() {
+  const res = await fetch('/api/v1/me/study-plan', { credentials: 'same-origin' });
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new Error(`study plan failed: ${res.status}`);
+  return res.json();
+}
+
+/** Saves the daily-question set-up. @returns {Promise<{ status: number, data: any }>} */
+export const saveStudyPlan = (/** @type {StudyPlan} */ plan) => postJson('/api/v1/me/study-plan', plan, 'PUT');
