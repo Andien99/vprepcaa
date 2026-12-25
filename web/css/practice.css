@@ -21,7 +21,7 @@ html[data-theme="dark"] .pr, html[data-theme="dark"] .mark-page { --ok: #2fae54;
 .fbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--sheet); border: 1px solid var(--rule); border-radius: 18px; padding: 10px 14px; box-shadow: var(--shadow); }
 .ib { height: 42px; min-width: 42px; border-radius: 13px; border: 0; background: var(--soft); display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; font: inherit; font-weight: 600; font-size: .9rem; color: var(--ink-soft); white-space: nowrap; cursor: pointer; text-decoration: none; }
 .ib svg { width: 19px; height: 19px; flex: none; }
-.ib:hover { background: #e3ecf8; }
+.ib:hover { background: var(--accent-soft); }
 .ib.x { padding: 0; width: 42px; }
 .ib.timer { cursor: default; font-variant-numeric: tabular-nums; }
 .ib.timer:hover { background: var(--soft); }

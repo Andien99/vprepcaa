@@ -25,11 +25,11 @@ export function restDayText(d) {
 // Styles live here (not dashboard.css) so this hook stays self-contained.
 const css = document.createElement('style');
 css.textContent = `
-.plan-setup{display:flex;flex-direction:column;gap:2px;margin:12px 0 4px;padding:12px 14px;border-radius:14px;border:2px dashed color-mix(in srgb,var(--accent,#1570ff) 45%,#fff);
-  background:color-mix(in srgb,var(--accent,#1570ff) 6%,#fff);color:inherit;text-decoration:none;transition:background .15s}
-.plan-setup:hover{background:color-mix(in srgb,var(--accent,#1570ff) 11%,#fff)}
+.plan-setup{display:flex;flex-direction:column;gap:2px;margin:12px 0 4px;padding:12px 14px;border-radius:14px;border:2px dashed color-mix(in srgb,var(--accent,#1570ff) 45%,var(--sheet,#fff));
+  background:color-mix(in srgb,var(--accent,#1570ff) 6%,var(--sheet,#fff));color:inherit;text-decoration:none;transition:background .15s}
+.plan-setup:hover{background:color-mix(in srgb,var(--accent,#1570ff) 11%,var(--sheet,#fff))}
 .plan-setup b{color:var(--accent,#1570ff)}
-.plan-setup span{font-size:.9em;color:var(--muted,#6b7584)}
+.plan-setup span{font-size:.9em;color:var(--ink-2,#6b7584)}
 .plan-line{margin:8px 0 2px}
 .plan-line a{font-weight:600}`;
 document.head.append(css);

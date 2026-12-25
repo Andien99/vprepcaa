@@ -66,6 +66,15 @@ API (`worker/src/lib/reference.js`): `GET /api/v1/reference?subject=GEN34`, `GET
 
 API (`worker/src/lib/bank.js`): `GET /api/v1/bank/subjects|meta|questions`, `PUT|DELETE /bank/stars/:id`, `PATCH /bank/questions/:id`, `PUT /bank/questions/:id/solution|image`, `POST /bank/papers|questions|types`, `PATCH /bank/types/:id`, `POST /bank/types/:id/merge`, `PATCH /bank/areas/:id`. Tables and permissions: [docs/database.md](docs/database.md#question-bank-migration-0008).
 
+## Exams, settings, marking and notices
+
+- `/exams/`: past papers and build-your-own practice exams, with a clock, reading time, extra time and flags. The exam runs on the practice screen (`/practice/?exam=<id>`); nothing is marked until it's handed in.
+- `/settings/`: look (light, dark, match device), text size, less movement, Wattle's tips, subject colours, dashboard panels, own dates, practice and exam options. Saved to `user_preferences` and kept in localStorage so pages open without a flash (`web/js/look.js`, `web/js/prefs.js`).
+- `/marking/?homework=<id>`: a teacher marks saved working by student or by question, returns it or gives it back to redo, and downloads the marks.
+- Working for homework and exams (ink, typed, photos) saves as the student goes and is stored in the private R2 bucket under `w/`.
+- Teachers post SAC dates, exam dates and notices from their dashboard; students see them under "Coming up". Reported questions appear on the question bank for people who can edit them.
+- Previews without signing in (branch previews and localhost only): add `?demo=student` or `?demo=teacher`; marking is `/marking/?homework=demo-hw0&demo=teacher`.
+
 ## Database
 
 ```

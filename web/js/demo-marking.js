@@ -64,5 +64,5 @@ export async function demoMarkingApi(/** @type {string} */ path, /** @type {Requ
     const q = /** @type {any} */ (ALL.find((x) => x.id === id));
     return { ...view(q), correctOption: q.correct ?? null };
   });
-  return ok(structuredClone({ homework: { id: 'demo-hw0', title: 'Regression and loans', className: '12 General A', classId: 'demo-gen', dueAt: Date.now() - DAY / 2, status: 'published', maxScore: 7, subjectCode: 'GEN34' }, questions, students }));
+  return ok(structuredClone({ homework: { id: 'demo-hw0', title: 'Regression check-in', className: '12 General A', classId: 'demo-gen', dueAt: Date.now() - DAY / 2, status: 'published', maxScore: 7, subjectCode: 'GEN34' }, questions, students }));
 }

@@ -45,7 +45,7 @@ main.wide .card { margin: 0; } main.wide .card > h2 { margin-bottom: 10px; font-
 .set-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--rule); min-width: 0; font-weight: 400; font-size: 1rem; color: inherit; text-decoration: none; }
 .set-row.switch, .set-row.link { flex-wrap: nowrap; } .card > h2 + .set-row, .card > h2 + p + .set-row { border-top: 0; } .set-row > span:first-child { flex: 1 1 210px; min-width: 0; } .set-row b { font-weight: 600; } .set-row small { display: block; color: var(--ink-2); font-size: .88rem; line-height: 1.4; }
 .set-row select { width: auto; } a.set-row:hover b { text-decoration: underline; }
-.date-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .date-form input[name="title"] { flex: 2 1 170px; width: auto; } .date-form input[type="date"], .date-form select { flex: 1 1 130px; width: auto; } .date-form .btn { min-height: 42px; }
+.date-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .date-form input[name="title"] { flex: 1 1 100%; width: auto; } .date-form input[type="date"], .date-form select { flex: 1 1 130px; width: auto; } .date-form .btn { min-height: 42px; }
 
 /* Coming up */
 .up-list { list-style: none; margin: 0; padding: 0; } .up-list li { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; } .up-list li + li { border-top: 1px solid var(--rule); }

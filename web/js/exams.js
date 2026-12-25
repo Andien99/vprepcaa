@@ -77,7 +77,7 @@ function renderCustom() {
     <fieldset><legend>Questions</legend><div class="chips">${[['any', 'Both kinds'], ['mc', 'Multiple choice'], ['written', 'Written']].map(([v, l]) => chip('format', v, l, v === custom.format)).join('')}</div></fieldset>
     ${D.areas.length > 1 ? `<fieldset><legend>Areas of study <span class="muted">leave blank for all of them</span></legend><div class="chips">${D.areas.map((/** @type {any} */ a) => { const l = areaLabel(D.subject.code, a); return chip('areas', a.id, `${l.title}`, custom.areas.includes(a.id), 'checkbox'); }).join('')}</div></fieldset>` : ''}
     <label class="switch"><input type="checkbox" name="fresh" ${custom.fresh ? 'checked' : ''}><i></i><span>Questions I haven't seen first</span></label>
-    <button class="btn btn-block" ${D.areas.length ? '' : 'disabled'}>Build it</button>`;
+    <button class="btn btn-block">Build it</button>`;
   f.onchange = () => {
     const d = new FormData(f);
     custom.minutes = Number(d.get('minutes'));

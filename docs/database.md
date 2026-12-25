@@ -305,6 +305,15 @@ One per student per assignment (`UNIQUE (assignment_id, student_id)`).
 - A trigger allows only students enrolled in the assignment's class to start one.
 - **Relationships**: `assignment_id → assignments` and `student_id → users` (both `CASCADE`), `marked_by → users` (`SET NULL`).
 
+### Exams, working, notices and settings (migration 0014)
+
+- `user_preferences`: one JSON row of settings for each user.
+- `exam_sittings`: one go at a paper (`paper_id`) or at a set the student built. Answers stay on the row until hand-in; only then do they become `question_attempts`.
+- `question_workings`: saved working for a homework or exam question. The ink file and photos are in R2 under `w/<user>/`.
+- `class_notices`: a teacher's notices, SAC dates and exam dates for a class.
+- `question_notes`: a student's private note on a question.
+- `question_reports`: a problem reported with a question, open until someone who can edit it marks it fixed.
+
 ### Access control
 
 The curriculum tables say nothing about who may see what. Access lives only in these two tables, scoped to a class.

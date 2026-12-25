@@ -25,6 +25,7 @@ const demo = [
 async function demoApi(/** @type {string} */ path, /** @type {RequestInit} */ init = {}) {
   const b = init.body ? JSON.parse(String(init.body)) : {};
   const at = demo.findIndex((x) => path.endsWith(`/notices/${x.id}`));
+  if (init.body && b.kind !== 'notice' && !b.date) return { status: 400, data: /** @type {any} */ ({ error: 'date_required' }) };
   if (init.method === 'DELETE') demo.splice(at, 1);
   else if (init.method === 'PATCH') Object.assign(demo[at], { ...b, date: b.date || null });
   else if (init.method === 'POST') demo.push({ ...b, id: `n${Date.now()}`, date: b.date || null, createdAt: Date.now() });
@@ -91,7 +92,7 @@ export async function mountClassNotices(host, cls, preview) {
     });
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const body = JSON.stringify(Object.fromEntries(new FormData(f)));
+      const body = JSON.stringify(Object.fromEntries(/** @type {any} */ (new FormData(f))));
       const { status, data } = await api(editing ? `/api/v1/notices/${encodeURIComponent(editing.id)}` : base, { method: editing ? 'PATCH' : 'POST', body });
       if (status !== 200) return void (err.textContent = data.error === 'date_required' ? 'Give a SAC or exam a date.' : data.error === 'invalid_title' ? 'Give it a title.' : 'It did not save. Check your connection and try again.');
       list = data.notices;

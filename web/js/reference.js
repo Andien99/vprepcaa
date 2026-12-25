@@ -331,7 +331,7 @@ async function renderPages() {
   $('page-size').textContent = `@page { size: ${D.settings.paper}; margin: 0; }`;
   const gs = groups();
   if (!gs.length) {
-    host.innerHTML = '<div class="empty" style="background:#fff">Your pages appear here once you add questions.</div>';
+    host.innerHTML = '<div class="empty" style="background:var(--sheet)">Your pages appear here once you add questions.</div>';
     $('count').textContent = '';
     return;
   }

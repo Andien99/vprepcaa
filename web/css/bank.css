@@ -29,12 +29,12 @@
 /* Table */
 .tblwrap { overflow: auto; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); }
 table.nt-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: .88rem; }
-.nt-table th { position: sticky; top: 0; z-index: 2; background: #fbfbfa; color: var(--ink-3); font-weight: 600; font-size: .78rem; text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.nt-table th { position: sticky; top: 0; z-index: 2; background: var(--soft); color: var(--ink-3); font-weight: 600; font-size: .78rem; text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
 .nt-table th button { all: unset; cursor: pointer; }
 .nt-table th button:hover { color: var(--ink); }
-.nt-table td { padding: 6px 10px; border-bottom: 1px solid #efefed; vertical-align: middle; max-width: 340px; }
+.nt-table td { padding: 6px 10px; border-bottom: 1px solid var(--grid); vertical-align: middle; max-width: 340px; }
 .nt-table tbody tr.row { cursor: pointer; }
-.nt-table tbody tr.row:hover td { background: #f7f7f5; }
+.nt-table tbody tr.row:hover td { background: var(--soft); }
 .nt-table tbody tr.row.sel td { background: var(--accent-soft); }
 .nt-table tr.draft td { color: var(--ink-3); }
 .nt-table td.name { font-family: var(--f-mono); font-weight: 600; white-space: nowrap; color: var(--ink); }

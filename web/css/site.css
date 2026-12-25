@@ -117,6 +117,7 @@ button.avatar { padding: 0; cursor: pointer; font-size: 1rem; } button.avatar:ho
 .join-card p { margin: .25rem 0 .75rem; }
 label { display: block; font-weight: 600; font-size: .88rem; margin: .75rem 0 .3rem; }
 input, select, textarea { font-family: inherit; }
+textarea { background: var(--sheet); color: var(--ink); }
 input, select { width: 100%; font: inherit; min-height: 42px; padding: .55rem .8rem; border: 1px solid var(--grid-strong); border-radius: 12px; background: var(--sheet); color: var(--ink); transition: border-color .15s, box-shadow .15s; }
 input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(21, 112, 255, .18); }
 .code-input { font-family: var(--f-mono); font-size: 1.2rem; letter-spacing: .2em; text-transform: uppercase; }
@@ -219,5 +220,8 @@ html[data-theme="dark"] body { background: linear-gradient(180deg, #16305e 0, #1
 html[data-theme="dark"] .site-header { background: linear-gradient(100deg, var(--sky-1), var(--sky-2) 55%, var(--sky-3)); }
 html[data-theme="dark"] .site-header .btn:not(.btn-secondary) { color: #0b50c2; }
 html[data-theme="dark"] ::placeholder { color: var(--ink-3); }
-html[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(.85); }
 html[data-theme="dark"] .banner.toast { background: #24416f; color: #eaf2ff; } html[data-theme="dark"] .banner-error.toast { background: #5b2b24; color: #ffe3dc; }
+/* Question bank tags at night: Notion's dark palette. */
+html[data-theme="dark"] .nc-default, html[data-theme="dark"] .nc-gray { background: #38435a; color: #d5dcea; } html[data-theme="dark"] .nc-brown { background: #4d3a33; color: #ecd5ca; } html[data-theme="dark"] .nc-orange { background: #5c3b1c; color: #ffd6b0; }
+html[data-theme="dark"] .nc-yellow { background: #56461d; color: #fbe3a6; } html[data-theme="dark"] .nc-green { background: #21493a; color: #bfe8d0; } html[data-theme="dark"] .nc-blue { background: #1f4660; color: #bfe0f5; } html[data-theme="dark"] .nc-purple { background: #432f63; color: #dfcdf7; }
+html[data-theme="dark"] .nc-pink { background: #582a45; color: #f8cbe0; } html[data-theme="dark"] .nc-red { background: #5f2b28; color: #ffcdc6; } html[data-theme="dark"] .nd-brown { background: #a98672; }
