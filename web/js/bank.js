@@ -573,6 +573,47 @@ function renderStaffButtons() {
   $('taxo')?.addEventListener('click', taxonomyDialog);
 }
 
+/** Problems students and teachers have reported with questions this person can fix. */
+async function loadReports() {
+  if (!staff()) return;
+  const { status, data } = await api('/api/v1/reports');
+  if (status === 200) showReports(data.reports, false);
+}
+const REPORT = /** @type {Record<string, string>} */ ({ image: 'Image cut off or missing', answer: 'Answer looks wrong', solution: 'Solution wrong or unclear', other: 'Something else' });
+function showReports(/** @type {any[]} */ list, open = true) {
+  let b = $('reports-btn');
+  if (!b && list.length) {
+    $('staffbtns').insertAdjacentHTML('beforebegin', '<button type="button" class="btn btn-small btn-secondary" id="reports-btn"></button>');
+    b = $('reports-btn');
+  }
+  if (b) {
+    b.hidden = !list.length;
+    b.textContent = `${list.length} report${list.length === 1 ? '' : 's'}`;
+    b.onclick = () => showReports(list);
+  }
+  if (!open) return;
+  if (!list.length) return dlg().close();
+  $('dlg-body').innerHTML = `<h2 style="margin-top:0">Reported problems</h2><p class="muted small">From the “Report a problem” button on each question. Mark one as fixed once it's sorted.</p>
+    <ul class="rep-list">${list.map((r) => `<li><div><b>${esc(r.ref)}</b> <span class="tg line">${esc(r.subjectCode)}</span> <span class="tg warn">${REPORT[r.kind] ?? 'Other'}</span>${r.body ? `<p>${esc(r.body)}</p>` : ''}<small class="muted">${esc(r.reporter ?? 'Someone')}, ${new Date(r.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</small></div>
+      <span class="row-gap"><button type="button" class="btn btn-small btn-secondary" data-see="${esc(r.questionId)}" data-sub="${esc(r.subjectCode)}">Open</button><button type="button" class="btn btn-small" data-fixed="${esc(r.id)}">Fixed</button></span></li>`).join('')}</ul>`;
+  if (!dlg().open) dlg().showModal();
+  $('dlg-body').querySelectorAll('[data-fixed]').forEach((/** @type {any} */ x) =>
+    x.addEventListener('click', async () => {
+      x.disabled = true;
+      const { status, data } = await api(`/api/v1/reports/${encodeURIComponent(x.dataset.fixed)}/resolve`, { method: 'POST' });
+      if (status === 200) showReports(data.reports);
+      else x.disabled = false;
+    }),
+  );
+  $('dlg-body').querySelectorAll('[data-see]').forEach((/** @type {any} */ x) =>
+    x.addEventListener('click', async () => {
+      dlg().close();
+      if (x.dataset.sub !== subject) await loadSubject(x.dataset.sub);
+      openDetail(x.dataset.see);
+    }),
+  );
+}
+
 const dlg = () => /** @type {HTMLDialogElement} */ ($('dlg'));
 
 function newPaperDialog() {
@@ -772,5 +813,6 @@ async function main() {
   }
   const want = params.get('subject');
   await loadSubject(subjects.some((s) => s.code === want) ? /** @type {string} */ (want) : subjects[0].code);
+  loadReports();
 }
 main();

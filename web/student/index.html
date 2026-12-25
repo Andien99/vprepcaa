@@ -12,6 +12,7 @@
 <script src="/js/look.js"></script>
 <link rel="stylesheet" href="/css/site.css">
 <link rel="stylesheet" href="/css/dashboard.css">
+<link rel="stylesheet" href="/css/pages.css">
 <link rel="stylesheet" href="/css/welcome.css">
 <link rel="stylesheet" href="/css/wattle.css">
 </head>
@@ -72,6 +73,10 @@
       <section class="card panel" aria-labelledby="h-streak">
         <div class="card-h"><h2 id="h-streak">Daily streak</h2></div>
         <div id="streak"></div>
+      </section>
+      <section class="card panel up-panel" id="up-panel" aria-labelledby="h-up" hidden>
+        <div class="card-h"><h2 id="h-up">Coming up</h2><a class="small" id="up-edit" href="/settings/">Add a date</a></div>
+        <div id="upcoming" class="body"></div>
       </section>
       <section class="card panel grow" aria-labelledby="h-recent">
         <div class="card-h"><h2 id="h-recent">Recent results</h2><span class="muted small" id="recent-sub"></span></div>

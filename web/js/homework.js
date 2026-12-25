@@ -257,6 +257,7 @@ function renderExisting() {
           return `<div class="hwrow ${editing?.id === h.id ? 'editing' : ''}"><div><div class="t">${esc(h.title)}</div>
             <div class="m"><span class="tg ${st[1]}">${st[0]}</span><span>${h.dueAt ? `Due ${esc(dueFmt.format(new Date(h.dueAt)))}` : 'No due date'}</span><span>${h.questions} question${h.questions === 1 ? '' : 's'} · ${h.marks} mark${h.marks === 1 ? "" : "s"}</span>${h.status !== 'draft' ? `<span>${h.handedIn}/${h.students} handed in</span>` : ''}</div></div>
             <div class="row-gap">
+              ${h.handedIn ? `<a class="btn btn-small" href="/marking/?homework=${encodeURIComponent(h.id)}${DEMO ? '&demo=teacher' : ''}">Mark</a>` : ''}
               <button type="button" class="btn btn-small btn-secondary" data-edit="${esc(h.id)}">Edit</button>
               ${h.status === 'published' ? `<button type="button" class="btn btn-small btn-secondary" data-close="${esc(h.id)}">Close</button>` : h.status === 'closed' ? `<button type="button" class="btn btn-small btn-secondary" data-open="${esc(h.id)}">Re-open</button>` : ''}
               ${h.handedIn ? '' : `<button type="button" class="btn btn-small btn-secondary danger" data-del="${esc(h.id)}">Delete</button>`}

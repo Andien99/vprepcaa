@@ -8,6 +8,8 @@ import { renderAccountNav } from './header.js';
 import { mountTeacherDashboard } from './teacher.js';
 import { demoAllowed, demoMe, demoOverview, demoRoster, demoStudentStats } from './demo-teacher.js';
 import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
+import { renderUpcoming } from './notices.js';
+import { getPrefs } from './prefs.js';
 import { planLine, restDayText } from './plan-card.js';
 import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
 import { subjectStyle, defaultColour, setTheme, shade, THEME_SWATCHES, studyDesign, getCovered, setCovered, coveredCount, coveredFrom, hasCovered, hasOldOnboarding } from './subjects.js';
@@ -710,6 +712,15 @@ function renderDashboard(d, me) {
   if (!hasCovered() && hasOldOnboarding()) listSubjects().then((all) => { coveredFrom(all); if (dashData) renderProgress(dashData); }).catch(() => {});
   renderHero(d, me);
   renderStreak(d);
+  const hidden = getPrefs().hidden;
+  // Panels the student has switched off in settings.
+  for (const [key, id] of [['homework', 'homework'], ['streak', 'streak'], ['recent', 'recent']]) /** @type {HTMLElement} */ ($(id).closest('.card')).hidden = hidden.includes(key);
+  $('up-panel').hidden = hidden.includes('upcoming');
+  if (d.upcoming?.length) renderUpcoming($('upcoming'), d.upcoming);
+  else $('upcoming').innerHTML = '<p class="muted small" style="margin:0">SAC and exam dates show here when your teacher posts them. You can add your own too.</p>';
+  if (DEMO_STUDENT) $('up-edit').href = '/settings/?demo=student';
+  // Both of the middle column's lower panels off: let the column close up.
+  $('dash').classList.toggle('no-mid', ['streak', 'recent', 'upcoming'].every((k) => hidden.includes(k)));
   pickSubject(d, subject);
   watchScroll();
   // One bubble at a time: a milestone cheer replaces the hero's line.
@@ -881,6 +892,8 @@ async function main() {
         { label: 'Brand-new student (empty states)', href: '/student/?demo=student&state=new' },
         { label: 'Practice set', href: '/practice/?demo=student' },
         { label: 'Homework set', href: '/practice/?demo=student&set=homework' },
+        { label: 'Practice exams', href: '/exams/?demo=student' },
+        { label: 'Settings', href: '/settings/?demo=student' },
         { label: 'Daily questions set-up', href: '/welcome/daily/?demo=student' },
       ],
     });

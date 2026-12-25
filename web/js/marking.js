@@ -182,7 +182,7 @@ function refreshSide() {
   const nav = /** @type {HTMLElement} */ (document.querySelector('.mk-list'));
   const tmp = document.createElement('div');
   tmp.innerHTML = by === 'student' ? studentList() : questionList();
-  [...nav.children].forEach((b, i) => {
+  Array.from(nav.children).forEach((b, i) => {
     const a = b.querySelector('.tg');
     const z = tmp.children[i]?.querySelector('.tg');
     if (a && z) a.replaceWith(z);

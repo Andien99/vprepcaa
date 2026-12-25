@@ -55,6 +55,19 @@ export function demoDashboard() {
   // Homework due dates relative to now, so "due tomorrow" stays true.
   for (const h of d.homework) if (h.canStillSubmit) h.dueAt = h.id === 'asg_03' ? due(1) : due(5);
   d.recommended.next.detail = '12MM-A · due tomorrow · 3 questions';
+  // Class dates, plus the student's own from settings.
+  /** @type {any[]} */ let own = [];
+  try {
+    own = JSON.parse(localStorage.getItem('vprepcaa.prefs') ?? '{}').dates ?? [];
+  } catch {
+    /* ignore */
+  }
+  d.upcoming = [
+    { id: 'u1', kind: 'sac', title: 'Matrices SAC', body: 'Two lessons. Bring your bound reference and CAS.', date: addDays(today, 6), className: '12GEN-A', subjectCode: 'GEN34' },
+    { id: 'u2', kind: 'exam', title: 'Trial Exam 1', body: null, date: addDays(today, 33), className: '12MM-A', subjectCode: 'MM34' },
+    ...own.filter((x) => x.date >= today).map((x) => ({ ...x, kind: 'own', body: null, className: null, subjectCode: x.subject })),
+    { id: 'u3', kind: 'notice', title: 'Lunchtime help moves to room 14', body: null, date: null, className: '12GEN-A', subjectCode: 'GEN34' },
+  ].sort((a, b) => (a.date ?? '9').localeCompare(b.date ?? '9'));
   const state = demoState();
   const fillStreak = (/** @type {number} */ n, /** @type {boolean} */ incToday) => {
     for (const c of d.streak.calendar) {
