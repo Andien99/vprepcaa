@@ -16,6 +16,7 @@ import { listNotices, addNotice, editNotice, removeNotice } from '../../lib/noti
 import { getNote, saveNote, reportQuestion, listReports, resolveReport } from '../../lib/notes.js';
 import { getWork, saveWork, addPhoto, removePhoto, getPhoto, MAX_INK, MAX_PHOTO } from '../../lib/working.js';
 import { listExams, startExam, examSession, answerExam, submitExam, removeExam, markExam, examTakesMark, listClassTests, classTest } from '../../lib/exams.js';
+import { nextQuestions, myRuns } from '../../lib/nonstop.js';
 import { markingSheet, saveMarking, reopenHomework } from '../../lib/marking.js';
 import { listReference, referenceIds, addItem, updateItem, removeItem, saveWorking, getWorking, saveSettings, ReferenceError } from '../../lib/reference.js';
 import { bankSubjects, bankMeta, bankQuestions, setStar, updateQuestion, saveSolution, saveImage, createPaper, createQuestion, createType, updateType, mergeType, updateArea, BankError } from '../../lib/bank.js';
@@ -148,6 +149,7 @@ v1.get(
     c.header('Cache-Control', 'no-store');
     if (c.var.user.role !== 'student') throw new PracticeError(403, 'students_only');
     const q = c.req.query();
+    if (q.mode === 'nonstop') return nextQuestions(c.env.DB, c.var.user, q);
     return buildSession(c.env.DB, c.var.user, { mode: q.mode ?? '', subject: q.subject, chapter: q.chapter, assignment: q.assignment, ids: q.ids });
   }),
 );
@@ -428,7 +430,10 @@ v1.get('/classes/:id/overview', requireUser, prof((c) => buildClassOverview(c.en
 /** One student in that class: questions tried and wrong, topics, practice calendar, homework. */
 v1.get('/classes/:id/students/:studentId', requireUser, prof((c) => buildStudentStats(c.env.DB, c.var.user, c.req.param('id'), c.req.param('studentId'))));
 
-/** Practice tests and exams the class's students sat by themselves: ?student=<id> for one student. */
+/** The student's latest goes at non-stop practice: ?subject=GEN34 */
+v1.get('/practice/runs', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), myRuns(c.env.DB, c.var.user, c.req.query('subject') ?? ''))));
+
+/** Exams and non-stop practice the class's students did by themselves: ?student=<id> for one student. */
 v1.get('/classes/:id/tests', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), listClassTests(c.env.DB, c.var.user, c.req.param('id'), c.req.query('student') ?? ''))));
 v1.get('/classes/:id/tests/:testId', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), classTest(c.env.DB, c.var.user, c.req.param('id'), c.req.param('testId')))));
 

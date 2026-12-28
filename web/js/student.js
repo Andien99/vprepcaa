@@ -10,7 +10,7 @@ import { demoAllowed, demoMe, demoOverview, demoRoster, demoStudentStats, demoTe
 import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
 import { renderUpcoming } from './notices.js';
 import { getPrefs } from './prefs.js';
-import { renderTestCard } from './test-builder.js';
+import { renderNonstopCard } from './nonstop.js';
 import { fetchApi } from './util.js';
 import { planLine, restDayText } from './plan-card.js';
 import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
@@ -367,7 +367,7 @@ function pickSubject(d, /** @type {string} */ code) {
   renderHomework(d);
   renderProgress(d);
   renderRecent(d);
-  renderTestCard(d.subjects.find((/** @type {any} */ x) => x.code === code));
+  renderNonstopCard(d.subjects.find((/** @type {any} */ x) => x.code === code));
 }
 
 // ---- Theme colours: students pick their own colour for each subject ------------------------

@@ -3,7 +3,7 @@
 // /practice/?demo=student. Never used on vprepcaa.com. Every name and number is invented,
 // and the questions are written for the demo, not taken from VCAA papers.
 import { demoAllowed } from './demo-teacher.js';
-import { demoExamApi, demoExamMark } from './demo-exams.js';
+import { demoExamApi, demoExamMark, demoRunMark } from './demo-exams.js';
 
 export const DEMO_STUDENT = new URLSearchParams(location.search).get('demo') === 'student' && demoAllowed();
 /** Which made-up situation the dashboard shows: today | streak | new | done */
@@ -266,6 +266,7 @@ export async function demoApi(/** @type {string} */ path, /** @type {RequestInit
     const m = q.format === 'multiple_choice' ? (b.selectedOption === q.correct ? 1 : 0) : (b.partMarks ?? []).reduce((/** @type {number} */ n, /** @type {number} */ x) => n + x, 0);
     if (b.assignmentId) HW.answers.set(q.id, { selectedOption: null, marks: m });
     if (b.examId) demoExamMark(b.examId, q.id, m);
+    if (b.runId) demoRunMark(b.runId, q, m);
     const back = m >= q.marks ? 7 : 1;
     return ok({ marksAwarded: m, marksAvailable: q.marks, isCorrect: m >= q.marks, correctOption: q.correct ?? null, optionSplit: q.split ? { pcts: q.split, full: true } : undefined, nextDue: addDays(ymd(Date.now()), back) });
   }

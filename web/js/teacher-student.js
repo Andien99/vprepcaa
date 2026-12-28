@@ -138,8 +138,8 @@ export function renderStudentStats(d, extra = {}) {
           .join('')}</ul>
       </section>
       <section class="sd-card" aria-labelledby="sd-pt-h">
-        <h3 id="sd-pt-h">Practice tests</h3>
-        <p class="sub">Tests and exams they chose to do</p>
+        <h3 id="sd-pt-h">Extra practice</h3>
+        <p class="sub">Non-stop practice and exams they chose to do</p>
         <div id="sd-tests" class="td-recent tt-list"></div>
       </section>
       <section class="sd-card sd-hw" aria-labelledby="sd-hw-h">

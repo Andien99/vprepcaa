@@ -106,7 +106,7 @@ export function mountTeacherDashboard(opts) {
           <div id="td-hw"></div>
         </section>
         <section class="card" aria-labelledby="td-pt-h">
-          <div class="card-h"><h2 id="td-pt-h">Practice tests</h2><span class="muted small">Students' own choice</span></div>
+          <div class="card-h"><h2 id="td-pt-h">Extra practice</h2><span class="muted small">Students' own choice</span></div>
           <div id="td-tests" class="td-recent"></div>
         </section>
         <section class="card" aria-labelledby="td-nt-h">

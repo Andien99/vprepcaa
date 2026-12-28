@@ -13,6 +13,7 @@ import { SRS_DAYS } from './daily.js';
 import { EXTRA_TIME } from './prefs.js';
 import { clearWork, workedIn } from './working.js';
 import { taughtClass } from './profile.js';
+import { classRuns, classRun } from './nonstop.js';
 
 const DAY = 86_400_000;
 /** Answers still count this long after time is up (a slow connection). */
@@ -27,8 +28,6 @@ const PACE = /** @type {Record<string, Record<string, number>>} */ ({
 });
 export const paceFor = (/** @type {string} */ code, /** @type {string | null} */ exam) => PACE[code]?.[exam ?? 'E2'] ?? 1.5;
 export const CUSTOM_MINUTES = [15, 30, 45, 60, 90, 120];
-/** How many questions a practice test by topic can have. */
-export const TEST_COUNTS = [5, 10, 15, 20, 30];
 
 const fail = (/** @type {number} */ status, /** @type {string} */ code) => {
   throw new PracticeError(status, code);
@@ -37,6 +36,13 @@ const fail = (/** @type {number} */ status, /** @type {string} */ code) => {
 
 const OPEN = `JOIN v_student_chapter_access v ON v.chapter_id = t.chapter_id AND v.student_id = ?1 AND v.can_access = 1`;
 const SCHOOL = `(q.school_id IS NULL OR q.school_id IN (SELECT school_id FROM school_members WHERE user_id = ?1))`;
+/** Leaves out questions in homework the student still has to do, or whose solutions are locked. ?1 is the student; pass the parameter that holds the time. */
+export const NOT_IN_OPEN_HOMEWORK = (/** @type {string} */ now) => `NOT EXISTS (
+  SELECT 1 FROM assignment_questions aq
+    JOIN assignments a ON a.id = aq.assignment_id AND a.status = 'published' AND (a.opens_at IS NULL OR a.opens_at <= ${now}) AND (a.due_at IS NULL OR a.due_at > ${now})
+    JOIN class_members cm ON cm.class_id = a.class_id AND cm.user_id = ?1 AND cm.role = 'student'
+    LEFT JOIN assignment_submissions sb ON sb.assignment_id = a.id AND sb.student_id = ?1
+   WHERE aq.question_id = q.id AND NOT (coalesce(sb.status, 'in_progress') <> 'in_progress' AND a.solutions_visibility = 'after_submit'))`;
 /** Paper order: Section A before B, MC before Q, Q2 before Q10. */
 export const paperOrder = (/** @type {{ ref: string }} */ a, /** @type {{ ref: string }} */ b) => a.ref.localeCompare(b.ref, 'en', { numeric: true });
 
@@ -112,7 +118,7 @@ export async function listExams(DB, user, code, now = Date.now()) {
  * Starts a sitting. Only one can be open at a time per subject.
  * @param {D1Database} DB
  * @param {User} user
- * @param {{ subject?: string, paperId?: string, custom?: { minutes?: number, count?: number, topics?: string[], level?: string, areas?: string[], format?: string, fresh?: boolean }, timed?: boolean, reading?: boolean, extra?: number }} b
+ * @param {{ subject?: string, paperId?: string, custom?: { minutes?: number, areas?: string[], format?: string, fresh?: boolean }, timed?: boolean, reading?: boolean, extra?: number }} b
  */
 export async function startExam(DB, user, b, now = Date.now()) {
   if (user.role !== 'student') fail(403, 'students_only');
@@ -141,10 +147,6 @@ export async function startExam(DB, user, b, now = Date.now()) {
   } else {
     const c = b.custom ?? {};
     minutes = CUSTOM_MINUTES.includes(Number(c.minutes)) ? Number(c.minutes) : 30;
-    // A practice test by topic (from the dashboard) has a number of questions, not a length.
-    const count = TEST_COUNTS.includes(Number(c.count)) ? Number(c.count) : 0;
-    const topics = count && Array.isArray(c.topics) ? c.topics.map(String).slice(0, 100) : [];
-    const level = count && ['easy', 'medium', 'hard'].includes(String(c.level)) ? String(c.level) : 'any';
     const areas = Array.isArray(c.areas) ? c.areas.map(String).slice(0, 20) : [];
     const pool = /** @type {any[]} */ (
       (
@@ -153,16 +155,8 @@ export async function startExam(DB, user, b, now = Date.now()) {
             WHERE q.subject_id = ?2 AND q.is_active = 1 AND q.in_study_design = 1 AND ${SCHOOL}
               AND (?3 = '[]' OR EXISTS (SELECT 1 FROM question_area_tags x WHERE x.question_id = q.id AND x.study_area_id IN (SELECT value FROM json_each(?3))))
               AND (?4 = 'any' OR (?4 = 'mc') = (q.format = 'multiple_choice'))
-              AND (?5 = '[]' OR t.id IN (SELECT value FROM json_each(?5)))
-              AND (?6 = 'any' OR q.difficulty = ?6)
-              -- Not while it's in homework they still have to do, or whose solutions are locked.
-              AND NOT EXISTS (
-                SELECT 1 FROM assignment_questions aq
-                  JOIN assignments a ON a.id = aq.assignment_id AND a.status = 'published' AND (a.opens_at IS NULL OR a.opens_at <= ?7) AND (a.due_at IS NULL OR a.due_at > ?7)
-                  JOIN class_members cm ON cm.class_id = a.class_id AND cm.user_id = ?1 AND cm.role = 'student'
-                  LEFT JOIN assignment_submissions sb ON sb.assignment_id = a.id AND sb.student_id = ?1
-                 WHERE aq.question_id = q.id AND NOT (coalesce(sb.status, 'in_progress') <> 'in_progress' AND a.solutions_visibility = 'after_submit'))`,
-        ).bind(user.id, s.id, JSON.stringify(areas), ['mc', 'written'].includes(String(c.format)) ? c.format : 'any', JSON.stringify(topics), level, now).all()
+              AND ${NOT_IN_OPEN_HOMEWORK('?5')}`,
+        ).bind(user.id, s.id, JSON.stringify(areas), ['mc', 'written'].includes(String(c.format)) ? c.format : 'any', now).all()
       ).results
     );
     // Not tried yet first (when asked), then the ones left longest; shuffled within that.
@@ -170,14 +164,7 @@ export async function startExam(DB, user, b, now = Date.now()) {
     const mixed = pool.map((q) => ({ q, r: rank(q), x: Math.random() })).sort((a, z) => a.r - z.r || a.x - z.x).map((x) => x.q);
     qs = [];
     let left = minutes;
-    if (count) {
-      // A turn for each topic, so every topic picked gets its share.
-      /** @type {Map<string, any[]>} */ const piles = new Map();
-      for (const q of mixed) piles.set(q.topicId, [...(piles.get(q.topicId) ?? []), q]);
-      const turns = [...piles.values()];
-      for (let i = 0; qs.length < count && turns.some((p) => p.length > i); i++) for (const p of turns) if (p[i] && qs.length < count) qs.push(p[i]);
-      minutes = Math.max(5, Math.round(qs.reduce((n, q) => n + q.marks * paceFor(s.code, q.exam), 0)));
-    } else for (const q of mixed) {
+    for (const q of mixed) {
       const need = q.marks * paceFor(s.code, q.exam);
       if (need > left + 0.75) continue;
       qs.push(q);
@@ -186,7 +173,7 @@ export async function startExam(DB, user, b, now = Date.now()) {
     }
     // Multiple choice first, as in an exam, then written from short to long.
     qs.sort((a, z) => Number(z.format === 'multiple_choice') - Number(a.format === 'multiple_choice') || a.marks - z.marks);
-    title = count ? testTitle(topics.length ? qs.map((q) => q.topic) : []) : `${minutes}-minute practice exam`;
+    title = `${minutes}-minute practice exam`;
   }
   if (!qs.length) fail(409, 'no_questions');
   const extra = EXTRA_TIME.includes(Number(b.extra)) ? Number(b.extra) : 0;
@@ -197,13 +184,6 @@ export async function startExam(DB, user, b, now = Date.now()) {
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
   ).bind(id, user.id, s.id, paperId, title, JSON.stringify(qs.map((q) => q.id)), timed && b.reading ? READING_SECONDS : 0, timed ? Math.max(300, Math.round(minutes * 60 * (1 + extra / 100))) : null, qs.reduce((n, q) => n + q.marks, 0), now).run();
   return { id, resumed: false };
-}
-
-/** "The normal distribution and 2 more", from the topics that made it in. */
-function testTitle(/** @type {string[]} */ names) {
-  const t = [...new Set(names.filter(Boolean))];
-  if (!t.length) return 'Mixed practice test';
-  return `Practice test: ${t[0]}${t.length === 2 ? ` and ${t[1]}` : t.length > 2 ? ` and ${t.length - 1} more` : ''}`;
 }
 
 async function own(/** @type {D1Database} */ DB, /** @type {User} */ user, /** @type {string} */ id) {
@@ -250,7 +230,7 @@ export async function examSession(/** @type {D1Database} */ DB, /** @type {User}
     title: s.title,
     subject: { code: s.subjectCode, name: s.subjectName },
     assignment: {
-      id, exam: true, className: s.paperId ? 'Practice exam' : 'Practice test', instructions: null, feedback: null, dueAt: null, overdue: false,
+      id, exam: true, className: 'Practice exam', instructions: null, feedback: null, dueAt: null, overdue: false,
       submitted: done, submittedAt: s.submittedAt, canSubmit: !done, solutionsVisible: done, solutionsVisibility: 'after_submit',
       score: done ? Object.values(s.marks).reduce((a, b) => a + b, 0) : null, maxScore: s.maxScore,
     },
@@ -366,10 +346,10 @@ export async function removeExam(/** @type {{ DB: D1Database, CONTENT: R2Bucket 
   return { deleted: true };
 }
 
-// ---- For teachers: the tests and exams students sat by themselves ----------------------------
+// ---- For teachers: the exams students sat and the non-stop practice they did by themselves ----------------------------
 
 /**
- * What a class's students have built or sat, newest first. All of a student's, or the class's
+ * What a class's students have done, newest first. All of a student's, or the class's
  * latest. Only the class's subject.
  * @param {D1Database} DB
  * @param {User} user
@@ -388,7 +368,8 @@ export async function listClassTests(DB, user, classId, studentId = '') {
       WHERE ?2 = '' OR e.user_id = ?2
       ORDER BY e.started_at DESC LIMIT 200`,
   ).bind(classId, studentId).all();
-  return { tests: /** @type {any[]} */ (r.results).map(testView) };
+  const tests = [.../** @type {any[]} */ (r.results).map(testView), ...(await classRuns(DB, classId, studentId))];
+  return { tests: tests.sort((a, z) => z.startedAt - a.startedAt).slice(0, 200) };
 }
 
 function testView(/** @type {any} */ x) {
@@ -396,12 +377,12 @@ function testView(/** @type {any} */ x) {
   const score = marks.reduce((a, b) => a + b, 0);
   const toMark = x.submittedAt ? x.questions - marks.length : 0;
   return {
-    id: x.id, studentId: x.studentId, student: x.student, title: x.title, kind: x.paperId ? 'paper' : 'test', startedAt: x.startedAt, submittedAt: x.submittedAt, timed: x.limitSeconds != null,
+    id: x.id, studentId: x.studentId, student: x.student, title: x.title, kind: 'exam', startedAt: x.startedAt, submittedAt: x.submittedAt, timed: x.limitSeconds != null,
     questions: x.questions, score, maxScore: x.maxScore, toMark, pct: x.submittedAt && !toMark ? Math.round((100 * score) / x.maxScore) : null,
   };
 }
 
-/** One of those tests, question by question. Nothing is shown until the student hands it in. */
+/** One of those, question by question. For an exam nothing is shown until the student hands it in. */
 export async function classTest(/** @type {D1Database} */ DB, /** @type {User} */ user, /** @type {string} */ classId, /** @type {string} */ id) {
   await taughtClass(DB, /** @type {any} */ (user), classId);
   const e = /** @type {any} */ (
@@ -413,7 +394,11 @@ export async function classTest(/** @type {D1Database} */ DB, /** @type {User} *
          JOIN users u ON u.id = e.user_id WHERE e.id = ?2`,
     ).bind(classId, id).first()
   );
-  if (!e) fail(404, 'not_found');
+  if (!e) {
+    const run = await classRun(DB, classId, id);
+    if (run) return run;
+    fail(404, 'not_found');
+  }
   const marks = /** @type {Record<string, number>} */ (JSON.parse(e.marks));
   const answers = /** @type {Record<string, { o?: string }>} */ (JSON.parse(e.answers));
   const qs = await questionsOf(DB, JSON.parse(e.ids));

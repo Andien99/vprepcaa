@@ -352,7 +352,7 @@ export async function getSolution(env, user, questionId, now = Date.now()) {
  * @param {D1Database} DB
  * @param {User} user
  * @param {{ questionId: string, mode?: string, assignmentId?: string | null, selectedOption?: string | null, partMarks?: number[] | null, marks?: number | null,
- *           solutionViewed?: boolean, durationSeconds?: number | null, startedAt?: number | null }} body
+ *           runId?: string | null, solutionViewed?: boolean, durationSeconds?: number | null, startedAt?: number | null }} body
  */
 export async function recordAttempt(DB, user, body, now = Date.now()) {
   if (user.role !== 'student') fail(403, 'students_only');
@@ -411,6 +411,13 @@ export async function recordAttempt(DB, user, body, now = Date.now()) {
     stmts.push(DB.prepare(`INSERT INTO assignment_submissions (id, assignment_id, student_id, status, started_at) VALUES (?1, ?2, ?3, 'in_progress', ?4) ON CONFLICT (assignment_id, student_id) DO NOTHING`).bind(submissionId, hw.id, user.id, now));
   }
   const attemptId = crypto.randomUUID();
+  // Non-stop practice: the first answer starts the run (lib/nonstop.js).
+  const runId = !hw && /^[0-9a-f-]{36}$/.test(String(body.runId ?? '')) ? String(body.runId) : null;
+  if (runId)
+    stmts.push(
+      DB.prepare(`INSERT INTO practice_runs (id, user_id, subject_id, started_at, last_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO UPDATE SET last_at = excluded.last_at WHERE user_id = excluded.user_id AND subject_id = excluded.subject_id`)
+        .bind(runId, user.id, q.subjectId, now - Math.min(3600, Math.max(0, Number(body.durationSeconds) || 0)) * 1000, now),
+    );
   const mode = hw ? 'assignment' : SOURCE[body.mode ?? ''] ? String(body.mode) : 'mixed';
   stmts.push(
     DB.prepare(
@@ -437,6 +444,7 @@ export async function recordAttempt(DB, user, body, now = Date.now()) {
       now,
     ),
   );
+  if (runId) stmts.push(DB.prepare(`UPDATE question_attempts SET run_id = ?1 WHERE id = ?2 AND EXISTS (SELECT 1 FROM practice_runs WHERE id = ?1 AND user_id = ?3 AND subject_id = ?4)`).bind(runId, attemptId, user.id, q.subjectId));
   stmts.push(
     DB.prepare(
       `INSERT INTO student_progress (user_id, question_id, attempts_count, correct_count, best_marks, last_marks, first_attempted_at, last_attempted_at,

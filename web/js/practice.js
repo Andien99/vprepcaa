@@ -1,5 +1,6 @@
 // /practice/: answering questions, in the focus-room layout from the question screen
 // redesign (28 Nov demo).
+//   ?mode=nonstop&subject=GEN34&topics=<ids>   questions keep coming; topics can change partway
 //   ?mode=daily|fix|mixed&subject=GEN34   ?mode=topic&chapter=<id>   ?assignment=<id>   ?exam=<sitting id>
 // Multiple choice: big A-E cards, checked straight away with a feedback sheet where Wattle
 // reacts (homework: saved, checked when handed in). Written: work in the working space,
@@ -13,6 +14,7 @@ import { renderAccountNav } from './header.js';
 import { DEMO_STUDENT, demoStudentMe, demoApi, demoHomeworkReset, demoHomeworkFill } from './demo-student.js';
 import { WorkStore, mountWorkTools, showWork, hasWork } from './working.js';
 import { getPrefs } from './prefs.js';
+import { openPicker, pickQuery, savePick, topicLabel, NONE } from './nonstop.js';
 import { subjectStyle, shade } from './subjects.js';
 import { nudge, closeNudge, emptyState, reactionHTML, reactionFor, mountDemoPanel, wattleImg } from './wattle.js';
 
@@ -22,8 +24,7 @@ const TZ = 'Australia/Melbourne';
 const KIND = /** @type {Record<string, string>} */ ({ fix: 'Fix', retrieval: 'Retrieval', strengthen: 'Strengthen', stretch: 'Stretch', new: 'New', similar: 'Similar' });
 const params = new URLSearchParams(location.search);
 const DASH = DEMO_STUDENT ? '/student/?demo=student' : '/student/';
-/** Where an exam goes back to: a test made on the dashboard goes back there. */
-const EXAMS = () => S?.assignment?.className === 'Practice test' ? DASH : `/exams/?${new URLSearchParams({ ...(S?.subject?.code ? { subject: S.subject.code } : {}), ...(DEMO_STUDENT ? { demo: 'student' } : {}) })}`;
+const EXAMS = () => `/exams/?${new URLSearchParams({ ...(S?.subject?.code ? { subject: S.subject.code } : {}), ...(DEMO_STUDENT ? { demo: 'student' } : {}) })}`;
 
 /** @type {any} */ let S = null; // the session from the API
 let idx = 0;
@@ -34,6 +35,10 @@ let idx = 0;
 const st = new Map();
 /** @type {InkPad | null} */ let pad = null;
 let finished = false;
+/** Non-stop practice, while it's on (see the section further down). */
+/** @type {{ run: string, pick: import('./nonstop.js').Pick, skip: Set<string>, n: number, got: number, of: number, gone: number, dry: boolean, label: string, fetching: Promise<number> | null } | null} */ let NS = null;
+/** The last question of the set. Non-stop practice hasn't got one. */
+const isLast = () => !NS && idx === S.items.length - 1;
 /** Bound reference: is it allowed for this subject, and which questions are in it (question id -> item id). */
 const REFS = { allowed: false, rule: '', exams: /** @type {string[]} */ ([]), ids: /** @type {Map<string, string>} */ (new Map()) };
 /** What was last uploaded as each question's working (so unchanged working isn't sent again). */
@@ -172,7 +177,7 @@ function renderSetbar() {
     .join('');
   const count = hwView ? /** @type {Record<string, string>} */ ({ review: 'Review', confirm: 'Hand in', results: 'Handed in' })[hwView] : finished ? 'All done' : `${idx + 1} of ${n}`;
   const sub = isEx()
-    ? `${esc(a.className)}${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
+    ? `Practice exam${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
     : a
     ? `${esc(a.className)} · ${a.dueAt ? `${a.overdue && !a.submitted ? 'was due' : 'due'} ${esc(fmtDue(a.dueAt))}` : 'no due date'}${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
     : esc(S.title);
@@ -184,12 +189,13 @@ function renderSetbar() {
   $('setbar').innerHTML = `
     <button type="button" class="ib x" id="leave" aria-label="Leave this set">${ICON.x}</button>
     <div class="set"><i class="sd"></i><b>${esc(a ? S.title : short(S.subject?.name ?? S.title))}</b><span>${a ? sub : esc(S.mode === 'fix' ? 'Fix mistakes' : S.mode === 'daily' ? "Today's questions" : S.title)}</span></div>
-    <div class="prog"><div class="segs" role="navigation" aria-label="Questions">${segs}</div><span class="n">${count}</span></div>
+    ${NS ? `<div class="prog ns"><button type="button" class="ib" id="ns-topics" title="Change topics"><span>${esc(NS.label)}</span>${CHEV}</button><span class="n">${NS.n ? `${NS.n} done, ${Math.round((100 * NS.got) / NS.of)}%` : 'Just started'}</span></div>` : `<div class="prog"><div class="segs" role="navigation" aria-label="Questions">${segs}</div><span class="n">${count}</span></div>`}
     ${exOpen() ? `<span class="ib timer xclock" id="xclock" role="timer">${ICON.clock}<span id="xtime"></span></span>` : PREFS.practice.timer && !a?.submitted ? `<span class="ib timer" title="Time on this question">${ICON.clock}<span id="timer">0:00</span></span>` : ''}
     ${end}`;
   $('setbar').querySelectorAll('[data-i]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.i))));
   $('leave').addEventListener('click', leave);
   $('finish')?.addEventListener('click', showSummary);
+  $('ns-topics')?.addEventListener('click', changeTopics);
   $('handin')?.addEventListener('click', hwReview);
   $('hw-results')?.addEventListener('click', hwResults);
   if (exOpen()) tickExam();
@@ -205,7 +211,7 @@ function renderQuestion() {
   $('qcard').className = 'card qcard fade';
   $('qcard').innerHTML = `
     <div class="qhead">
-      <span class="qnum">${idx + 1}</span>
+      <span class="qnum">${idx + 1 + (NS?.gone ?? 0)}</span>
       ${it.topic && !exOpen() ? `<span class="pill c">${esc(it.topic)}</span>` : ''}
       <span class="pill">${mc ? 'Multiple choice' : 'Written'}</span>
       <span class="pill">${it.marks} mark${it.marks === 1 ? '' : 's'}</span>
@@ -374,7 +380,7 @@ function renderActions() {
   const s = state(it.id);
   const mc = it.format === 'multiple_choice';
   const a = S.assignment;
-  const last = idx === S.items.length - 1;
+  const last = isLast();
   const nextLabel = a ? hwNext().label : last ? 'Finish set' : 'Next question';
   const left = [];
   const right = [];
@@ -420,7 +426,7 @@ const answeredBefore = (/** @type {any} */ it) => (isHw() ? it.answer : null);
 /** Feedback sheet: slides up over the action bar after a check, with Wattle reacting. */
 function showFeedback(/** @type {any} */ it, /** @type {any} */ r) {
   const sheet = $('fsheet');
-  const last = idx === S.items.length - 1;
+  const last = isLast();
   let cls = 'good';
   let mood = 'happy';
   let title = 'Nice one!';
@@ -531,7 +537,7 @@ function wireActions(/** @type {any} */ it, /** @type {any} */ s) {
     hideFeedback();
     renderAnswer();
   });
-  $('go-next')?.addEventListener('click', () => (isHw() ? hwNext().run() : idx === S.items.length - 1 ? showSummary() : go(idx + 1)));
+  $('go-next')?.addEventListener('click', () => (isHw() ? hwNext().run() : isLast() ? showSummary() : go(idx + 1)));
   $('peek')?.addEventListener('click', async () => {
     s.solViewed = true;
     await loadSolution(it);
@@ -564,6 +570,7 @@ function elapsedSeconds(/** @type {any} */ s) {
 async function postAttempt(/** @type {any} */ it, /** @type {any} */ s, /** @type {any} */ extra) {
   s.saving = true;
   /** @type {any} */ const body = { questionId: it.id, mode: it.kind === 'similar' && S.mode !== 'assignment' ? 'mixed' : S.mode, assignmentId: S.assignment?.id ?? null, solutionViewed: !!s.solViewed, durationSeconds: elapsedSeconds(s), ...extra };
+  if (NS) Object.assign(body, { mode: 'mixed', runId: NS.run });
   if (isEx()) Object.assign(body, { examId: S.assignment.id, assignmentId: null, mode: 'mixed' });
   const { status, data } = await api('/api/v1/attempts', { method: 'POST', body: JSON.stringify(body) });
   s.saving = false;
@@ -573,6 +580,11 @@ async function postAttempt(/** @type {any} */ it, /** @type {any} */ s, /** @typ
     return null;
   }
   s.result = data;
+  if (NS) {
+    NS.n++;
+    NS.got += data.marksAwarded;
+    NS.of += data.marksAvailable;
+  }
   if (isHw()) it.answer = { selectedOption: extra.selectedOption ?? null, ...(S.assignment.submitted && !data.hidden ? { marks: data.marksAwarded, of: data.marksAvailable, markedBy: 'self' } : {}) };
   it.done = true;
   wattleAfterResult(data);
@@ -603,25 +615,29 @@ async function submitWritten(/** @type {any} */ it, /** @type {any} */ s) {
 // ---- Navigation, timer, summary -----------------------------------------------------------
 
 function go(/** @type {number} */ i) {
+  if (NS && i >= S.items.length) return void moreNonstop();
   if (!S.items.length) return;
   hideFeedback();
-  const cur = state(S.items[idx].id);
+  const from = S.items[idx];
+  const cur = from ? state(from.id) : {};
   if (cur.shownAt) {
     cur.elapsed += performance.now() - cur.shownAt;
     cur.shownAt = undefined;
   }
   if (pad) cur.ink = pad.value;
-  syncWorking(S.items[idx]);
+  if (from) syncWorking(from);
   works?.flush();
   finished = false;
   hwView = '';
-  $('pr').classList.remove('finished', 'hw-screen');
+  $('pr').classList.remove('finished', 'hw-screen', 'ns-out');
   idx = Math.max(0, Math.min(S.items.length - 1, i));
   state(S.items[idx].id).shownAt = performance.now();
-  history.replaceState(null, '', `${location.pathname}?${(() => { const u = new URLSearchParams(params); u.set('q', String(idx + 1)); return u; })()}`);
+  history.replaceState(null, '', `${location.pathname}?${(() => { const u = new URLSearchParams(params); if (NS) u.delete('q'); else u.set('q', String(idx + 1)); return u; })()}`);
   renderSetbar();
   renderQuestion();
   renderAnswer();
+  // Fetch the next few before they're needed.
+  if (NS && S.items.length - idx <= 3) fetchNonstop();
 }
 
 /** × in the focus bar: answers are saved, so leaving is safe; Wattle checks first. */
@@ -629,10 +645,11 @@ function leave() {
   works?.flush();
   if (exOpen()) {
     $('leave-h').textContent = 'Leave the exam?';
-    /** @type {HTMLElement} */ ($('leave-dlg').querySelector('p')).textContent = S.exam.endsAt ? 'Your answers are saved, but the clock keeps running. If time runs out while you are away, it hands itself in.' : 'Your answers are saved. Come back to it from your dashboard or Exams whenever you like.';
+    /** @type {HTMLElement} */ ($('leave-dlg').querySelector('p')).textContent = S.exam.endsAt ? 'Your answers are saved, but the clock keeps running. If time runs out while you are away, it hands itself in.' : 'Your answers are saved. Come back to it from Exams whenever you like.';
     $('leave-dlg').showModal();
     return;
   }
+  if (NS) /** @type {HTMLElement} */ ($('leave-dlg').querySelector('p')).textContent = 'Your answers so far are saved. You can pick up these topics again from your dashboard.';
   const any = S?.items?.some((/** @type {any} */ it) => state(it.id).result);
   if (!any || finished) {
     location.href = isEx() ? EXAMS() : DASH;
@@ -671,7 +688,7 @@ function wattleStuck(force = false) {
   const it = S.items[idx];
   const canPeek = !isHw() && it.hasSolution;
   const tough = it.statePct != null && it.statePct < 50 ? `Only ${it.statePct}% of students got full marks on this one, so you're in good company. ` : '';
-  const last = idx === S.items.length - 1;
+  const last = isLast();
   return nudge({
     id: `stuck:${S.title}`,
     scope: 'day',
@@ -714,13 +731,22 @@ function wattleAfterResult(/** @type {any} */ r) {
 }
 
 function showSummary() {
+  if (NS) {
+    // Only what they got to, not the ones waiting.
+    if (!S.items.some((/** @type {any} */ it) => state(it.id).result)) return void (location.href = DASH);
+    S.items = S.items.filter((/** @type {any} */ it) => state(it.id).result);
+    idx = S.items.length - 1;
+    NS.dry = false;
+  }
   finished = true;
   hideFeedback();
   closeNudge();
+  $('pr').classList.remove('ns-out');
   $('pr').classList.add('finished');
   const done = S.items.filter((/** @type {any} */ it) => statusOf(it) && statusOf(it) !== 'saved');
-  const got = done.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + (state(it.id).result?.marksAwarded ?? it.last?.marks ?? 0), 0);
-  const of = done.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + it.marks, 0);
+  // Non-stop practice counts every answer, even to a question that came round twice.
+  const got = NS?.n ? NS.got : done.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + (state(it.id).result?.marksAwarded ?? it.last?.marks ?? 0), 0);
+  const of = NS?.n ? NS.of : done.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + it.marks, 0);
   const pct = of ? Math.round((100 * got) / of) : 0;
   const react = reactionFor(pct, done.length);
   const secs = S.items.reduce((/** @type {number} */ n, /** @type {any} */ it) => n + elapsedSeconds(state(it.id)), 0);
@@ -732,10 +758,14 @@ function showSummary() {
   $('qcard').innerHTML = `<small>${esc(today)}</small><h2>${heading}</h2>
     <div class="score"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * pct) / 100} ${C}"/></svg><div class="c" aria-label="${got} of ${of} marks"><b>${of ? got : '–'}<small>/${of}</small></b><span>marks</span></div></div>
       <p>${react.line}</p></div>
-    <div class="dtiles"><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b><span>time</span></div><div><b>${done.length}/${S.items.length}</b><span>answered</span></div><div><b>${back}</b><span>back to fix</span></div></div>
+    <div class="dtiles"><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b><span>time</span></div><div><b>${NS ? Math.max(NS.n, done.length) : `${done.length}/${S.items.length}`}</b><span>answered</span></div><div><b>${back}</b><span>back to fix</span></div></div>
     <div class="hero-wattle">${reactionHTML(react.mood, '')}</div>`;
   renderReview();
   $('abar').innerHTML = `<a class="btn ghost" href="${DASH}">Back to dashboard</a><span class="sp"></span>${S.mode !== 'fix' && S.subject && back ? `<a class="btn go" href="/practice/?mode=fix&amp;subject=${encodeURIComponent(S.subject.code)}${DEMO_STUDENT ? '&amp;demo=student' : ''}">Fix mistakes${ICON.arrow}</a>` : `<a class="btn go" href="${DASH}">Done${ICON.arrow}</a>`}`;
+  if (NS) {
+    $('abar').insertAdjacentHTML('beforeend', '<button type="button" class="btn go" id="ns-on">Keep going</button>');
+    $('ns-on').addEventListener('click', () => go(S.items.length));
+  }
   renderSetbar();
 }
 
@@ -1295,7 +1325,7 @@ function hwResults() {
     $('abody').querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.open))));
   };
   draw();
-  const back = isEx() ? { href: EXAMS(), label: S.assignment.className === 'Practice test' ? 'Back to dashboard' : 'Back to exams' } : { href: DASH, label: 'Back to dashboard' };
+  const back = isEx() ? { href: EXAMS(), label: 'Back to exams' } : { href: DASH, label: 'Back to dashboard' };
   const first = toMark.length ? { q: toMark, label: 'Mark written answers' } : learn.length ? { q: learn, label: 'Learn from mistakes' } : null;
   $('abar').innerHTML = `<a class="btn ghost" href="${back.href}">${back.label}</a><span class="sp"></span>${first ? `<button type="button" class="btn go" id="hw-walk">${first.label}${ICON.arrow}</button>` : `<a class="btn go" href="${back.href}">Done${ICON.arrow}</a>`}`;
   $('hw-walk')?.addEventListener('click', () => {
@@ -1378,9 +1408,145 @@ async function syncWorking(/** @type {any} */ it) {
 
 // ---- Start ------------------------------------------------------------------------------------
 
+// ---- Non-stop practice --------------------------------------------------------------------------
+// Questions arrive a few at a time and the next few are fetched before they're needed. Changing
+// topics swaps the ones still waiting; answers already given stay in the same go (NS.run).
+
+/** Asks for the next few. @param {import('./nonstop.js').Pick} pick */
+function askNonstop(pick) {
+  const q = pickQuery(/** @type {string} */ (params.get('subject')), pick);
+  const skip = [.../** @type {any} */ (NS).skip].slice(-200);
+  if (skip.length) q.set('skip', skip.join(','));
+  return api(`/api/v1/practice/session?${q}`).catch(() => ({ status: 0, data: /** @type {any} */ ({}) }));
+}
+
+function addNonstop(/** @type {any[]} */ items) {
+  const ns = /** @type {NonNullable<typeof NS>} */ (NS);
+  for (const it of items) {
+    // Coming round again: it moves to the end with a clean slate.
+    const was = S.items.findIndex((/** @type {any} */ x) => x.id === it.id);
+    if (was >= 0) {
+      S.items.splice(was, 1);
+      ns.gone++;
+      if (was <= idx) idx--;
+      st.delete(it.id);
+    }
+    ns.skip.add(it.id);
+    S.items.push(it);
+  }
+}
+
+/** Tops up what's waiting. Gives back how many came, or -1 when it didn't load. */
+function fetchNonstop() {
+  const ns = NS;
+  if (!ns || ns.dry) return Promise.resolve(0);
+  if (ns.fetching) return ns.fetching;
+  const pick = ns.pick;
+  const p = askNonstop(pick).then(({ status, data }) => {
+    if (ns.fetching === p) ns.fetching = null;
+    if (ns.pick !== pick) return 0; // the topics changed on the way
+    if (status !== 200) return -1;
+    if (!data.items.length) ns.dry = true;
+    addNonstop(data.items);
+    return data.items.length;
+  });
+  ns.fetching = p;
+  return p;
+}
+
+/** The next question when none is waiting. */
+async function moreNonstop() {
+  const ns = /** @type {NonNullable<typeof NS>} */ (NS);
+  const came = await fetchNonstop();
+  if (came > 0) return go(S.items.length - came);
+  if (came < 0) return toast('The next question did not load. Check your connection and try again.', false);
+  if (!ns.dry) return;
+  // Everything in these topics has come up.
+  hideFeedback();
+  finished = false;
+  pad = null;
+  $('pr').classList.remove('finished');
+  $('pr').classList.add('ns-out');
+  renderSetbar();
+  $('qcard').className = 'card qcard fade';
+  $('qcard').innerHTML = emptyState('cheer', "<b>That's every question in these topics.</b>Pick some more topics, or go round again.", true);
+  $('abody').innerHTML = '';
+  $('abar').innerHTML = '<button type="button" class="btn ghost" id="ns-end">Finish</button><span class="sp"></span><button type="button" class="btn ghost" id="ns-round">Go round again</button><button type="button" class="btn go" id="ns-more">Change topics</button>';
+  $('ns-end').addEventListener('click', showSummary);
+  $('ns-more').addEventListener('click', changeTopics);
+  $('ns-round').addEventListener('click', () => {
+    ns.skip.clear();
+    ns.dry = false;
+    go(S.items.length);
+  });
+}
+
+/** The dashboard's list of topics, fetched the first time it's needed. */
+/** @type {any} */ let nsSubject = null;
+async function nonstopSubject() {
+  if (!nsSubject) {
+    const { status, data } = await api('/api/v1/dashboard').catch(() => ({ status: 0, data: null }));
+    if (status === 200) nsSubject = data.subjects.find((/** @type {any} */ x) => x.code === S.subject.code) ?? null;
+  }
+  return nsSubject;
+}
+
+async function changeTopics() {
+  const ns = /** @type {NonNullable<typeof NS>} */ (NS);
+  const s = await nonstopSubject();
+  if (!s) return toast('Your topics did not load. Check your connection and try again.', false);
+  openPicker(s, ns.pick, {
+    title: 'Change topics',
+    go: 'Switch',
+    onGo: async (pick) => {
+      // The ones waiting go. So does the one on screen, unless they've started or done it.
+      const cur = S.items[idx];
+      const c = cur && state(cur.id);
+      const untouched = !!c && !finished && !c.result && !c.marking && !c.selected && !c.solViewed && !(pad ? pad.value : c.ink)?.length && $('abody').dataset.q === cur.id;
+      const keep = untouched ? idx : idx + 1;
+      const drop = S.items.slice(keep).map((/** @type {any} */ x) => x.id);
+      for (const id of drop) ns.skip.delete(id);
+      const { status, data } = await askNonstop(pick);
+      if (status !== 200 || !data.total) {
+        for (const id of drop) ns.skip.add(id);
+        return status === 200 ? NONE : 'It did not change. Check your connection and try again.';
+      }
+      savePick(S.subject.code, pick);
+      Object.assign(ns, { pick, dry: !data.items.length, label: topicLabel(s, pick.topics), fetching: null });
+      const q = pickQuery(S.subject.code, pick);
+      for (const k of ['topics', 'format', 'level']) q.get(k) ? params.set(k, /** @type {string} */ (q.get(k))) : params.delete(k);
+      const waiting = !!$('ns-round') || finished; // the end screens have nothing to finish first
+      S.items.length = keep;
+      for (const id of drop) st.delete(id);
+      if (untouched) pad = null;
+      addNonstop(data.items);
+      if (untouched || waiting) go(S.items.length - data.items.length);
+      else {
+        renderSetbar();
+        history.replaceState(null, '', `${location.pathname}?${params}`);
+        if ($('fsheet').hidden) toast('Your next question comes from the new topics.');
+      }
+      return null;
+    },
+  });
+}
+
+async function startNonstop() {
+  const list = (/** @type {string} */ k) => (params.get(k) ?? '').split(',').filter(Boolean);
+  const run = /^[0-9a-f-]{36}$/.test(params.get('run') ?? '') ? /** @type {string} */ (params.get('run')) : crypto.randomUUID();
+  params.set('run', run); // a refresh carries on with the same go
+  NS = { run, pick: { topics: list('topics'), format: params.get('format') ?? 'any', level: params.get('level') ?? 'any' }, skip: new Set(), n: 0, got: 0, of: 0, gone: 0, dry: false, label: 'Topics', fetching: null };
+  document.title = 'Non-stop practice | vprepcaa';
+  const s = await nonstopSubject();
+  if (s) NS.label = topicLabel(s, NS.pick.topics);
+  const first = S.items;
+  S.items = [];
+  addNonstop(first);
+}
+
 async function load(/** @type {number | null} */ at = null, toResults = false) {
   const q = new URLSearchParams();
-  for (const k of ['mode', 'subject', 'chapter', 'assignment']) if (params.get(k)) q.set(k, /** @type {string} */ (params.get(k)));
+  for (const k of ['mode', 'subject', 'chapter', 'assignment', 'topics', 'format', 'level']) if (params.get(k)) q.set(k, /** @type {string} */ (params.get(k)));
   const examId = params.get('exam');
   const { status, data } = await api(examId ? `/api/v1/exams/${encodeURIComponent(examId)}` : `/api/v1/practice/session?${q}`);
   if (status !== 200) {
@@ -1398,7 +1564,7 @@ async function load(/** @type {number | null} */ at = null, toResults = false) {
     S.items.forEach((/** @type {any} */ it, /** @type {number} */ i) => it.flagged && hwPicked.add(i));
     document.title = `${S.title} | vprepcaa`;
   }
-  await loadRefs();
+  await Promise.all([loadRefs(), S.mode === 'nonstop' ? startNonstop() : null]);
   if (!S.items.length) {
     $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="${DASH}">← Dashboard</a><div class="ti"><h1>${esc(S.title)}</h1><div class="sub">Nothing to do here right now.</div></div>`;
     $('qcard').innerHTML = S.mode === 'fix' ? emptyState('cheer', '<b>No questions to fix.</b>You won back every mark. Nice work.', true) : emptyState('confused', 'No questions in this set yet.', true);
@@ -1410,7 +1576,7 @@ async function load(/** @type {number | null} */ at = null, toResults = false) {
     hwResults();
     return;
   }
-  const fromUrl = Number(params.get('q')) - 1;
+  const fromUrl = NS ? 0 : Number(params.get('q')) - 1;
   const firstOpen = S.items.findIndex((/** @type {any} */ it) => !(isHw() ? it.answer : it.done));
   go(at ?? (fromUrl >= 0 ? fromUrl : firstOpen >= 0 ? firstOpen : 0));
 }

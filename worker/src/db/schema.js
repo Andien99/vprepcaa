@@ -518,6 +518,7 @@ export const questionAttempts = sqliteTable(
     questionId: text('question_id').notNull().references(() => questions.id, { onDelete: 'restrict' }),
     classId: text('class_id').references(() => classes.id, { onDelete: 'set null' }),
     submissionId: text('submission_id').references(() => assignmentSubmissions.id, { onDelete: 'set null' }),
+    runId: text('run_id').references(() => /** @type {any} */ (practiceRuns).id, { onDelete: 'set null' }), // non-stop practice
     source: text('source').notNull(), // 'daily' | 'weekly' | 'topic' | 'history' | 'assignment' | 'free'
     selectedOption: text('selected_option'),
     responseJson: text('response_json', { mode: 'json' }),
@@ -537,6 +538,7 @@ export const questionAttempts = sqliteTable(
     index('ix_question_attempts_user_question').on(t.userId, t.questionId, t.submittedAt),
     index('ix_question_attempts_question').on(t.questionId),
     index('ix_question_attempts_class_time').on(t.classId, t.submittedAt).where(sql`${t.classId} IS NOT NULL`),
+    index('ix_question_attempts_run').on(t.runId).where(sql`${t.runId} IS NOT NULL`),
     index('ix_question_attempts_submission').on(t.submissionId).where(sql`${t.submissionId} IS NOT NULL`),
     check('ck_attempts_source', sql`${t.source} IN ('daily', 'weekly', 'topic', 'history', 'assignment', 'free')`),
     check('ck_attempts_option', sql`${t.selectedOption} IS NULL OR ${t.selectedOption} IN ('A', 'B', 'C', 'D', 'E')`),
@@ -906,4 +908,17 @@ export const questionReports = sqliteTable(
     createdAt: createdAt(),
   },
   (t) => [index('ix_question_reports_status').on(t.status, t.createdAt), index('ix_question_reports_question').on(t.questionId)],
+);
+
+// One go at non-stop practice (migration 0015); its answers are question_attempts.run_id.
+export const practiceRuns = sqliteTable(
+  'practice_runs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    subjectId: text('subject_id').notNull().references(() => subjects.id, { onDelete: 'cascade' }),
+    startedAt: integer('started_at').notNull(),
+    lastAt: integer('last_at').notNull(),
+  },
+  (t) => [index('ix_practice_runs_user').on(t.userId, t.subjectId, t.startedAt)],
 );

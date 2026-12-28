@@ -330,7 +330,7 @@ export function demoStudentStats(/** @type {string} */ classId, /** @type {strin
   };
 }
 
-/** Practice tests and exams the made-up students sat, newest first. */
+/** Non-stop practice and exams the made-up students sat, newest first. */
 export function demoTests(/** @type {string} */ classId, studentId = '', now = Date.now()) {
   const o = demoOverview(classId, now);
   const topics = TOPICS[o.class.subjectCode];
@@ -339,12 +339,13 @@ export function demoTests(/** @type {string} */ classId, studentId = '', now = D
     return Array.from({ length: i % 4 === 3 ? 0 : 1 + (i % 3) }, (_, k) => {
       const a = topics[(i + k) % topics.length];
       const b = topics[(i + k + 2) % topics.length];
-      const questions = [5, 10, 10, 15][(i + k) % 4];
+      const exam = k === 2;
+      const questions = exam ? 20 : [7, 23, 12, 16][(i + k) % 4];
       const startedAt = now - Math.round((i * 0.55 + k * 5 + r() * 0.5) * DAY) - 50 * 60_000;
-      const open = i === 2 && k === 0;
-      const toMark = !open && i === 4 && k === 0 ? 2 : 0;
+      const open = exam && i === 2;
+      const toMark = !open && exam && i === 5 ? 2 : 0;
       const got = open ? 0 : demoMarks(`dt-${i}-${k}`, questions - toMark).reduce((n, x) => n + x, 0);
-      return { id: `dt-${i}-${k}`, studentId: s.id, student: s.name, title: k === 1 ? 'Mixed practice test' : `Practice test: ${a.title} and ${b.title}`, kind: 'test', startedAt, submittedAt: open ? null : startedAt + questions * 110_000, timed: k === 2, questions, score: got, maxScore: questions, toMark, pct: open || toMark ? null : Math.round((100 * got) / questions), topics: [a.title, b.title] };
+      return { id: `dt-${i}-${k}`, studentId: s.id, student: s.name, title: exam ? '30-minute practice exam' : `${a.title} and ${b.title}`, kind: exam ? 'exam' : 'nonstop', ...(exam ? {} : { minutes: Math.round(questions * 1.8) }), startedAt, submittedAt: open ? null : startedAt + questions * 110_000, timed: exam, questions, score: got, maxScore: questions, toMark, pct: open || toMark ? null : Math.round((100 * got) / questions), topics: [a.title, b.title] };
     });
   });
   return out.filter((/** @type {any} */ t) => !studentId || t.studentId === studentId).sort((/** @type {any} */ a, /** @type {any} */ b) => b.startedAt - a.startedAt);

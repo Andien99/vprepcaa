@@ -143,42 +143,62 @@ try {
   ok('no answering in reading time', e3s.exam.readingEndsAt - e3s.exam.startedAt === 900_000 && (await send('PUT', `/api/v1/exams/${e3}/answer`, student, { questionId: mcq.id, selectedOption: 'A' })).data.error === 'reading_time');
   ok('an exam can be thrown away', (await send('DELETE', `/api/v1/exams/${e3}`, student)).data.deleted === true && (await send('GET', `/api/v1/exams/${e3}`, student)).status === 404);
 
-  // ---- Practice tests by topic -------------------------------------------------------------------------------
+  // ---- Non-stop practice -------------------------------------------------------------------------------------
   {
-    const start = (/** @type {any} */ custom, more = {}) => send('POST', '/api/v1/exams', student, { subject: 'GEN34', custom, timed: false, ...more });
+    const next = async (q = '', who = student) => (await send('GET', `/api/v1/practice/session?mode=nonstop&subject=GEN34${q}`, who)).data;
     const topicOf = async (/** @type {string} */ id) => /** @type {string} */ (await env.DB.prepare('SELECT topic_id AS t FROM question_topics WHERE question_id = ?1 AND is_primary = 1').bind(id).first('t'));
     const tp = await topicOf('q_gen_01');
-    const tt = (await start({ count: 5, topics: [tp] })).data.id;
-    const ts = (await send('GET', `/api/v1/exams/${tt}`, student)).data;
-    const picked = await Promise.all(ts.items.map((/** @type {any} */ i) => topicOf(i.id)));
-    ok('a practice test only has the topics picked', picked.length > 0 && picked.length <= 5 && picked.every((t) => t === tp), picked.join());
-    ok('it is named after them, with no clock', ts.title.startsWith('Practice test: ') && ts.assignment.className === 'Practice test' && ts.exam.endsAt === null, ts.title);
+    const seen = new Set();
+    let s1 = await next(`&topics=${tp}`);
+    ok('non-stop practice sends questions', s1.items.length > 0 && s1.items.length <= 6 && !JSON.stringify(s1.items).includes('correctOption'));
+    const first = s1.items[0];
+    let own = true;
+    while (s1.items.length) {
+      for (const i of s1.items) {
+        own &&= !seen.has(i.id) && (await topicOf(i.id)) === tp;
+        seen.add(i.id);
+      }
+      s1 = await next(`&topics=${tp}&skip=${[...seen].join(',')}`);
+    }
+    ok('from the topics picked, each once, until they have all come up', own && seen.size === s1.total, `${seen.size} of ${s1.total}`);
+    ok('no topics means all of them', (await next()).total > seen.size);
+    ok('kind and difficulty are respected', (await next('&format=mc')).items.every((/** @type {any} */ i) => i.format === 'multiple_choice') && (await next('&level=hard')).items.every((/** @type {any} */ i) => i.difficulty === 'hard'));
+    ok('nothing for topics that do not exist', (await next('&topics=nope')).total === 0);
+
+    const run = crypto.randomUUID();
+    const mc = (await next(`&topics=${tp}&format=mc`)).items[0] ?? first;
+    const answer = (/** @type {any} */ b, who = student) => send('POST', '/api/v1/attempts', who, { mode: 'mixed', runId: run, durationSeconds: 60, ...b });
+    ok('an answer is marked straight away', (await answer({ questionId: mc.id, selectedOption: 'A' })).data.correctOption != null);
+    const other = (await next(`&format=mc&skip=${mc.id}`)).items.find((/** @type {any} */ i) => i.topicId !== tp);
+    if (other) await answer({ questionId: other.id, selectedOption: 'A' });
+    const n = other ? 2 : 1;
+    await answer({ questionId: mc.id, selectedOption: 'B' }, student2);
     const testList = async (/** @type {string} */ who, q = '') => send('GET', `/api/v1/classes/cls_12gen_a/tests${q}`, who);
-    const mine = async () => (await testList(teacher, '?student=usr_student1')).data.tests.find((/** @type {any} */ t) => t.id === tt);
-    await send('PUT', `/api/v1/exams/${tt}/answer`, student, { questionId: ts.items[0].id, selectedOption: 'A' });
-    ok('the teacher sees it was started', (await mine()).submittedAt === null && (await mine()).pct === null);
-    const early = (await send('GET', `/api/v1/classes/cls_12gen_a/tests/${tt}`, teacher)).data;
-    ok('but no answers until hand-in', early.items.every((/** @type {any} */ i) => i.got === null && i.chose === null && i.answer === null));
-    await send('POST', `/api/v1/exams/${tt}/submit`, student);
-    const seen = (await send('GET', `/api/v1/classes/cls_12gen_a/tests/${tt}`, teacher)).data;
-    ok('then question by question', seen.items[0].chose === 'A' && [0, 1].includes(seen.items[0].got) && seen.test.student.length > 0, JSON.stringify(seen.items[0]));
-    ok('a past exam is there too', (await testList(teacher)).data.tests.some((/** @type {any} */ t) => t.id === eid && t.kind === 'paper'));
-    ok('a handed-in test stays on the record', (await send('DELETE', `/api/v1/exams/${tt}`, student)).data.error === 'already_submitted' && !!(await mine()));
-    ok("students and other teachers can't look", (await testList(student)).status === 403 && (await testList(teacher2)).status === 403 && (await send('GET', `/api/v1/classes/cls_12gen_a/tests/${tt}`, teacher2)).status === 403);
-    const old = (await start({ count: 5, topics: [tp] }, { timed: true })).data.id;
-    await env.DB.prepare(`UPDATE exam_sittings SET started_at = started_at - 7200000 WHERE id = ?1`).bind(old).run();
-    const next = (await start({ count: 5, topics: [tp] })).data;
-    ok('one that ran out of time is handed in, not reopened', next.resumed === false && next.id !== old && (await count(`SELECT count(*) AS n FROM exam_sittings WHERE id = '${old}' AND submitted_at IS NOT NULL`)) === 1);
-    await send('DELETE', `/api/v1/exams/${next.id}`, student);
-    ok('nothing for topics that do not exist', (await start({ count: 5, topics: ['nope'] })).data.error === 'no_questions');
+    const mine = (await testList(teacher, '?student=usr_student1')).data.tests.find((/** @type {any} */ t) => t.id === run);
+    ok('the teacher sees it as one go, across topics', mine?.kind === 'nonstop' && mine.questions === n && mine.minutes === n && mine.pct != null && mine.student.length > 0, JSON.stringify(mine));
+    const detail = (await send('GET', `/api/v1/classes/cls_12gen_a/tests/${run}`, teacher)).data;
+    ok('and answer by answer', detail.items.length === n && detail.items[0].chose === 'A' && detail.items[0].answer != null);
+    ok("nobody else's answers can join it", (await count(`SELECT count(*) AS n FROM question_attempts WHERE run_id = '${run}'`)) === n);
+    ok('the student sees their latest', (await send('GET', '/api/v1/practice/runs?subject=GEN34', student)).data.runs[0].id === run && (await send('GET', '/api/v1/practice/runs?subject=GEN34', student2)).data.runs.every((/** @type {any} */ r) => r.id !== run));
+    const tests = (await testList(teacher)).data.tests;
+    ok('practice exams are listed too', tests.some((/** @type {any} */ t) => t.id === eid && t.kind === 'exam'));
+    ok('question by question', (await send('GET', `/api/v1/classes/cls_12gen_a/tests/${eid}`, teacher)).data.items.length === 3);
+    ok("students and other teachers can't look", (await testList(student)).status === 403 && (await testList(teacher2)).status === 403 && (await send('GET', `/api/v1/classes/cls_12gen_a/tests/${run}`, teacher2)).status === 403);
     // Homework they still have to do stays out of it.
     const hw0 = (await send('POST', '/api/v1/classes/cls_12gen_a/homework', teacher, { title: 'Held back', dueAt: Date.now() + 86_400_000, questionIds: ['q_gen_01'], solutionsVisibility: 'after_submit' })).data.homework.id;
-    const t2 = (await start({ count: 30 })).data.id;
-    const t2s = (await send('GET', `/api/v1/exams/${t2}`, student)).data;
-    ok('questions in open homework are left out', t2s.title === 'Mixed practice test' && t2s.items.length > 0 && t2s.items.every((/** @type {any} */ i) => i.id !== 'q_gen_01'));
-    await send('DELETE', `/api/v1/exams/${t2}`, student);
+    const before2 = seen.has('q_gen_01');
+    ok('questions in open homework are left out', before2 && (await next(`&topics=${tp}`)).total === seen.size - 1);
     await env.DB.prepare('DELETE FROM assignment_questions WHERE assignment_id = ?1').bind(hw0).run();
     await env.DB.prepare('DELETE FROM assignments WHERE id = ?1').bind(hw0).run();
+
+    ok('a handed-in exam stays on the record', (await send('DELETE', `/api/v1/exams/${eid}`, student)).data.error === 'already_submitted');
+    const old = (await send('POST', '/api/v1/exams', student, { subject: 'GEN34', custom: { minutes: 15 }, timed: true })).data.id;
+    const early = (await send('GET', `/api/v1/classes/cls_12gen_a/tests/${old}`, teacher)).data;
+    ok('no answers from an exam before hand-in', early.test.submittedAt === null && early.items.every((/** @type {any} */ i) => i.got === null && i.chose === null && i.answer === null));
+    await env.DB.prepare(`UPDATE exam_sittings SET started_at = started_at - 7200000 WHERE id = ?1`).bind(old).run();
+    const again = (await send('POST', '/api/v1/exams', student, { subject: 'GEN34', custom: { minutes: 15 } })).data;
+    ok('one that ran out of time is handed in, not reopened', again.resumed === false && again.id !== old && (await count(`SELECT count(*) AS n FROM exam_sittings WHERE id = '${old}' AND submitted_at IS NOT NULL`)) === 1);
+    await send('DELETE', `/api/v1/exams/${again.id}`, student);
   }
 
   // ---- Working and marking -----------------------------------------------------------------------------------
