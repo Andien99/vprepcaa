@@ -16,7 +16,7 @@ const KEY = 'vp-wattle';
 /** Animated clips (the onboarding's), for the end-of-set reaction. */
 const CLIP = /** @type {Record<string, string>} */ ({ happy: 'happy', 'you-got-this': 'you_got_this', hug: 'hug_heart', cheer: 'happy' });
 
-const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('calm');
 /* Transparent WebM everywhere it renders properly. Safari and iOS ignore WebM alpha, so
    they get the MP4 with its white background knocked out by blending on a white card. */
 const UA = navigator.userAgent;

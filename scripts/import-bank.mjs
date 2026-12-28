@@ -23,7 +23,7 @@
 //   node scripts/upload-content.mjs [--remote]
 //
 // How the banks map onto chapters and topics (the unit teachers lock and unlock):
-//   General  chapter = Cambridge chapter (1-5, 7, 8, 10, 11, 13, 14), topic = exercise (1F)
+//   General  chapter = Unit/Area of Study (4), topic = the bank's exercise group (codes hidden)
 //   Methods  chapter = Area of Study 1-4, topic = Pixel Practice topic (13)
 //   Chemistry chapter = Unit/Area of Study, plus Cross-topic; topic = question type (53)
 // A question is tagged with every topic it carries; the first is primary, and the
@@ -109,18 +109,31 @@ function loadBank(/** @type {string} */ dir) {
 
 // ---- Build curriculum per subject -----------------------------------------------
 
-/** @returns {Map<string, string>} topic key -> topic id */
+/** General's Areas of Study (Units 3&4 study design 2023-2027) and the textbook chapters each takes in. */
+const GENERAL_AOS = [
+  ['U3A1', 'Unit 3 AoS 1: Data analysis', [1, 2, 3, 4, 5]],
+  ['U3A2', 'Unit 3 AoS 2: Recursion and financial modelling', [7, 8]],
+  ['U4A1', 'Unit 4 AoS 1: Matrices', [10, 11]],
+  ['U4A2', 'Unit 4 AoS 2: Networks and decision mathematics', [13, 14]],
+];
+
+/** @returns {Map<string, string>} topic key (the bank's exercise code, e.g. 1F) -> topic id */
 function buildGeneral() {
+  // Chapters are Areas of Study; the textbook exercises are their topics. The site never
+  // shows textbook codes: topics get plain T-codes (chapter * 100 + exercise), as in migration 0012.
   const map = new Map();
-  for (const [num, [title, exercises]] of Object.entries(GENERAL_CHAPTERS)) {
+  GENERAL_AOS.forEach(([code, title], i) => chapters.push({ id: `ch_gen34_${String(code).toLowerCase()}`, subjectId: SUBJECT.general, code: String(code), title: String(title), position: i + 1 }));
+  for (const [num, [, exercises]] of Object.entries(GENERAL_CHAPTERS)) {
     const n = Number(num);
-    const chId = `ch_gen34_${String(n).padStart(2, '0')}`;
-    chapters.push({ id: chId, subjectId: SUBJECT.general, code: `CH${n}`, title, position: n });
+    const aos = GENERAL_AOS.find((a) => /** @type {number[]} */ (a[2]).includes(n));
+    if (!aos) continue;
+    const chId = `ch_gen34_${String(aos[0]).toLowerCase()}`;
     Object.entries(exercises).forEach(([letter, t], i) => {
-      const code = `${n}${letter}`;
-      const id = `tp_gen34_${code.toLowerCase()}`;
-      topics.push({ id, chapterId: chId, code, title: t, position: i + 1 });
-      map.set(code, id);
+      const key = `${n}${letter}`;
+      const id = `tp_gen34_${key.toLowerCase()}`;
+      const pos = n * 100 + i + 1;
+      topics.push({ id, chapterId: chId, code: `T${pos}`, title: t, position: pos });
+      map.set(key, id);
     });
   }
   return map;

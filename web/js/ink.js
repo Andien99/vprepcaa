@@ -7,18 +7,28 @@
 /** @typedef {{ c: string, w: number, p: number[][] }} Stroke */
 
 const COLOURS = ['#14243A', '#2B5CC8', '#B4372C'];
+/** Pen widths, and the one last used on this device. */
+const SIZES = [1.4, 2.2, 3.8];
+const SIZE_KEY = 'vprepcaa.pen';
 
 export class InkPad {
   /**
    * @param {HTMLElement} host element to fill
-   * @param {{ height?: number }} [opts]
+   * @param {{ height?: number, onChange?: () => void }} [opts]
    */
   constructor(host, opts = {}) {
     this.host = host;
     this.height = opts.height ?? 420;
     /** @type {Stroke[]} */ this.strokes = [];
     /** @type {Stroke[][]} */ this.undoStack = [];
+    this.onChange = opts.onChange ?? (() => {});
     this.colour = COLOURS[0];
+    this.size = SIZES[1];
+    try {
+      this.size = SIZES.find((w) => w === Number(localStorage.getItem(SIZE_KEY))) ?? SIZES[1];
+    } catch {
+      /* private mode */
+    }
     this.tool = 'pen';
     this.penSeen = false;
     /** @type {Stroke | null} */ this.current = null;
@@ -27,6 +37,7 @@ export class InkPad {
     host.innerHTML = `
       <div class="ink-tools" role="toolbar" aria-label="Working space tools">
         ${COLOURS.map((c, i) => `<button type="button" class="sw" data-colour="${c}" style="background:${c}" aria-label="${['Black', 'Blue', 'Red'][i]} pen" aria-pressed="${i === 0}"></button>`).join('')}
+        <span class="sz" role="group" aria-label="Pen size">${SIZES.map((w, i) => `<button type="button" data-size="${w}" aria-label="${['Fine', 'Medium', 'Thick'][i]} pen" aria-pressed="${w === this.size}"><i style="width:${[4, 7, 11][i]}px;height:${[4, 7, 11][i]}px"></i></button>`).join('')}</span>
         <button type="button" class="tool" data-tool="eraser" aria-pressed="false">Eraser</button>
         <button type="button" class="tool" data-act="undo">Undo</button>
         <button type="button" class="tool" data-act="clear">Clear</button>
@@ -50,11 +61,27 @@ export class InkPad {
   set value(v) {
     this.strokes = Array.isArray(v) ? v : [];
     this.undoStack = [];
+    // Room for working written on a taller pad.
+    const low = Math.max(0, ...this.strokes.flatMap((s) => s.p.map((p) => p[1]))) * (this.W ?? 600) + 30;
+    if (low > this.height) {
+      this.height = Math.ceil(low);
+      this.resize();
+    }
     this.redraw();
   }
 
-  onTool(/** @type {HTMLElement} */ b) {
-    if (b.dataset.colour) {
+  onTool(/** @type {HTMLElement} */ target) {
+    const b = /** @type {HTMLElement | null} */ (target.closest('button'));
+    if (!b) return;
+    if (b.dataset.size) {
+      this.size = Number(b.dataset.size);
+      this.tool = 'pen';
+      try {
+        localStorage.setItem(SIZE_KEY, b.dataset.size);
+      } catch {
+        /* private mode */
+      }
+    } else if (b.dataset.colour) {
       this.colour = b.dataset.colour;
       this.tool = 'pen';
     } else if (b.dataset.tool) this.tool = this.tool === 'eraser' ? 'pen' : 'eraser';
@@ -62,15 +89,18 @@ export class InkPad {
       const prev = this.undoStack.pop();
       if (prev) this.strokes = prev;
       this.redraw();
+      if (prev) this.onChange();
     } else if (b.dataset.act === 'clear') {
       if (this.strokes.length) this.undoStack.push(this.strokes.slice());
       this.strokes = [];
       this.redraw();
+      this.onChange();
     } else if (b.dataset.act === 'grow') {
       this.height += 240;
       this.resize();
     }
     this.host.querySelectorAll('.sw').forEach((s) => s.setAttribute('aria-pressed', String(this.tool === 'pen' && /** @type {HTMLElement} */ (s).dataset.colour === this.colour)));
+    this.host.querySelectorAll('[data-size]').forEach((s) => s.setAttribute('aria-pressed', String(Number(/** @type {HTMLElement} */ (s).dataset.size) === this.size)));
     this.host.querySelector('[data-tool]')?.setAttribute('aria-pressed', String(this.tool === 'eraser'));
   }
 
@@ -108,7 +138,7 @@ export class InkPad {
       if (this.undoStack.length > 50) this.undoStack.shift();
       if (this.erasing) this.eraseAt(this.pos(e));
       else {
-        this.current = { c: this.colour, w: 2.2, p: [this.pos(e)] };
+        this.current = { c: this.colour, w: this.size, p: [this.pos(e)] };
         this.strokes.push(this.current);
       }
       e.preventDefault();
@@ -123,10 +153,12 @@ export class InkPad {
       }
       e.preventDefault();
     } else if (e.type === 'pointerup' || e.type === 'pointercancel') {
+      const busy = !!this.current || this.erasing;
       if (this.current && this.current.p.length === 1) this.current.p.push(this.current.p[0]);
       this.current = null;
       this.erasing = false;
       this.redraw();
+      if (busy) this.onChange();
     }
   }
 
@@ -161,6 +193,27 @@ export class InkPad {
     const W = this.W ?? 600;
     this.ctx.clearRect(0, 0, W, this.height);
     for (const s of this.strokes) for (let i = 1; i < s.p.length; i++) this.drawSeg(s, i);
+  }
+}
+
+/** Draws strokes on a canvas as wide as `width`, cropped below the last line. Read-only views. */
+export function drawInk(/** @type {HTMLCanvasElement} */ canvas, /** @type {Stroke[]} */ strokes, width = 900) {
+  let low = 0;
+  for (const s of strokes) for (const p of s.p) low = Math.max(low, p[1]);
+  canvas.width = width;
+  canvas.height = Math.min(8000, Math.max(60, Math.round((low + 0.025) * width)));
+  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const s of strokes) {
+    ctx.strokeStyle = s.c;
+    for (let i = 1; i < s.p.length; i++) {
+      ctx.lineWidth = s.w * (0.55 + s.p[i][2]) * Math.max(1, width / 700);
+      ctx.beginPath();
+      ctx.moveTo(s.p[i - 1][0] * width, s.p[i - 1][1] * width);
+      ctx.lineTo(s.p[i][0] * width, s.p[i][1] * width);
+      ctx.stroke();
+    }
   }
 }
 

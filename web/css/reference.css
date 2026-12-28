@@ -35,7 +35,7 @@ main.rf-main { max-width: none; padding: 16px 20px 24px; }
 .rf-item .m b { color: var(--amber); font-weight: 650; }
 .rf-item .acts { grid-row: 1 / 3; grid-column: 2; display: flex; gap: 2px; }
 .rf-item .acts button { width: 32px; height: 32px; border: 0; background: none; border-radius: 8px; color: var(--ink-3); display: grid; place-items: center; cursor: pointer; padding: 0; }
-.rf-item .acts button:hover:not(:disabled) { background: #fff; color: var(--ink); }
+.rf-item .acts button:hover:not(:disabled) { background: var(--sheet); color: var(--ink); }
 .rf-item .acts button:disabled { opacity: .3; cursor: default; }
 .rf-item .acts svg { width: 17px; height: 17px; }
 .rf-empty { margin-top: 16px; }
@@ -46,9 +46,9 @@ main.rf-main { max-width: none; padding: 16px 20px 24px; }
 .rf-controls .lab { font-size: .78rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
 .rf-seg { display: flex; background: var(--soft); border-radius: 11px; padding: 3px; }
 .rf-seg button { flex: 1 1 auto; white-space: nowrap; border: 0; background: none; padding: 6px 4px; border-radius: 8px; font: inherit; font-size: .82rem; font-weight: 650; color: var(--ink-2); cursor: pointer; min-height: 34px; }
-.rf-seg button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(20, 36, 58, .15); }
+.rf-seg button[aria-pressed="true"] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 3px rgba(20, 36, 58, .15); }
 .rf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.rf-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--rule); background: #fff; font: inherit; font-size: .86rem; font-weight: 650; color: var(--ink-2); cursor: pointer; }
+.rf-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--rule); background: var(--sheet); font: inherit; font-size: .86rem; font-weight: 650; color: var(--ink-2); cursor: pointer; }
 .rf-chip i { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--grid-strong); display: grid; place-items: center; font-style: normal; font-size: 11px; color: #fff; }
 .rf-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-dark); }
 .rf-chip[aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); }
@@ -144,10 +144,10 @@ main.rf-main { max-width: none; padding: 16px 20px 24px; }
 .rf-pages.resizing, .rf-pages.resizing * { user-select: none; }
 
 /* Edit dialog */
-.rf-edit form { background: #fff; border-radius: 20px; padding: 20px 22px; display: grid; gap: 12px; }
+.rf-edit form { background: var(--sheet); border-radius: 20px; padding: 20px 22px; display: grid; gap: 12px; }
 .rf-edit h2 { margin: 0; }
 .rf-field { display: grid; gap: 5px; font-size: .88rem; font-weight: 650; color: var(--ink-2); }
-.rf-field input, .rf-field select, .rf-field textarea { font: 400 16px var(--f-body); color: var(--ink); border: 1.5px solid var(--rule); border-radius: 10px; padding: 8px 11px; min-height: 42px; background: #fff; }
+.rf-field input, .rf-field select, .rf-field textarea { font: 400 16px var(--f-body); color: var(--ink); border: 1.5px solid var(--rule); border-radius: 10px; padding: 8px 11px; min-height: 42px; background: var(--sheet); }
 .rf-field textarea { resize: vertical; }
 .rf-warn { margin: 0; font-size: .88rem; background: var(--amber-soft); color: var(--amber); border-radius: 10px; padding: 8px 11px; }
 .rf-del { color: var(--red); }
@@ -155,7 +155,7 @@ main.rf-main { max-width: none; padding: 16px 20px 24px; }
 
 /* Printing: only the pages, at their real size, one per sheet */
 @media print {
-  body { background: #fff; }
+  body { background: #fff !important; }
   .site-header, .rf-side, .rf-foot, #banner, .rf-busy { display: none !important; }
   main.wide { max-width: none; padding: 0; margin: 0; }
   .rf { display: block; }
@@ -175,3 +175,5 @@ main.rf-main { max-width: none; padding: 16px 20px 24px; }
 .pg .md ul, .pg .md ol { padding-left: 1.2em; margin: 0; }
 .pg .md table { border-collapse: collapse; font-size: .9em; }
 .pg .md td, .pg .md th { border: .25mm solid #e3e8ec; padding: .5mm 1.5mm; }
+/* The printed page is always paper: light colours whatever the look. */
+html[data-theme="dark"] .pg { color-scheme: light; --sheet: #ffffff; --soft: #eef4fc; --ink: #0f1d33; --ink-2: #53627a; --ink-3: #64738a; --ink-soft: #2f405b; --rule: #e0e9f5; --grid: #ebf1fa; --grid-strong: #d0ddee; --accent: #1570ff; --accent-dark: #0b50c2; --accent-soft: #e3eeff; --green: #1f7a45; --green-soft: #e3f2e9; --amber: #95600f; --red: #c2412d; color: var(--ink); }

@@ -6,8 +6,11 @@
 //             in the worked solution; examiner report split on "### Part 17a".
 //   Methods   parts from the "Marks by part" table; worked solution split on
 //             "<b>a.i.</b>" labels; examiner-note bullets go to the part they name.
-//   Chemistry parts from content.parts ({l, m, avg, pct}); one section per part,
-//             titled "Question 1a — 2 marks, average 1.2 (60%)".
+//   Chemistry parts from content.parts ({l, m, avg, pct}), else from the per-part section
+//             titles "Question 1a — 2 marks, average 1.2 (60%)", else from "<b>1a</b> (2 marks)"
+//             labels in the worked solution. When the worked solution has those labels it
+//             is split into the part solutions and the "Question 1a" sections become notes;
+//             otherwise the "Question 1a" sections are the part solutions.
 // Returns [] when the solution can't be split; the app then marks the question whole.
 
 /** "17a" -> "a", "a.i." -> "ai", "1bii" -> "bii", "Part b" -> "b". */
@@ -94,7 +97,14 @@ export function solutionParts(subject, content, totalMarks) {
 
   if (subject === 'methods') list = marksTable(find(/^Marks by part$/i));
   else if (content.parts?.length) list = content.parts;
-  if (!list.length && subject === 'general') {
+  if (!list.length && subject === 'chemistry') {
+    // "Question 1a — 2 marks, average 1.2 (60%)" sections (bank editor saves send no content.parts)
+    for (const s of sec) {
+      const m = s.t.match(/^Question\s+(\S+)\s*[—–-]\s*(\d+)\s*marks?(?:,\s*average\s*([\d.]+))?/i);
+      if (m) list.push({ l: m[1], m: Number(m[2]), avg: m[3] ? Number(m[3]) : null });
+    }
+  }
+  if (!list.length && (subject === 'general' || subject === 'chemistry')) {
     // "<b>1a</b> (1 mark)" in the worked solution
     const ws = find(/^Worked solution$/i);
     for (const m of ws.matchAll(/<b>\s*([^<]{1,8})\s*<\/b>\s*\((\d+)\s*marks?\)/gi)) list.push({ l: m[1], m: Number(m[2]) });
@@ -106,10 +116,16 @@ export function solutionParts(subject, content, totalMarks) {
   let solutions = new Map();
   let notes = new Map();
   if (subject === 'chemistry') {
+    const perPart = new Map();
     for (const s of sec) {
       const m = s.t.match(/^Question\s+(\S+)/i);
-      if (m) solutions.set(normLabel(m[1]), s.md);
+      if (m) perPart.set(normLabel(m[1]), s.md);
     }
+    const worked = splitByLabels(find(/^Worked solution$/i), labels);
+    if (labels.filter((l) => worked.has(l)).length >= Math.ceil(labels.length / 2)) {
+      solutions = worked;
+      notes = perPart;
+    } else solutions = perPart;
   } else {
     solutions = splitByLabels(find(/^(Accepted answer|Worked solution)$/i), labels);
     notes = subject === 'methods' ? splitBullets(find(/^Examiner notes$/i), labels) : splitReport(find(/^Examiner report$/i));
