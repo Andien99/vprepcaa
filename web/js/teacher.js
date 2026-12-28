@@ -2,6 +2,7 @@
 // Renders GET /api/v1/classes/:id/overview (or the demo data on previews) into #teacher-area.
 
 import { mountClassNotices } from './notices.js';
+import { mountTests, testRows } from './teacher-tests.js';
 import { renderStudentStats, wireStudentStats } from './teacher-student.js';
 
 const TZ = 'Australia/Melbourne';
@@ -59,6 +60,8 @@ const FILTERS = /** @type {Record<string, { label: string, fn: (s: any) => boole
  *   loadStudent?: (classId: string, studentId: string) => Promise<any>,
  *   onRoster: (cls: any) => void,
  *   onManage: () => void,
+ *   loadTests: (classId: string, studentId?: string) => Promise<any[]>,
+ *   loadTest: (classId: string, id: string) => Promise<any>,
  *   demo?: boolean,
  * }} opts
  */
@@ -102,6 +105,10 @@ export function mountTeacherDashboard(opts) {
           <div class="card-h"><h2 id="td-hw-h">Homework</h2><span class="muted small"><span id="td-hw-n"></span> <a id="td-hw-set" href="#">Set homework</a></span></div>
           <div id="td-hw"></div>
         </section>
+        <section class="card" aria-labelledby="td-pt-h">
+          <div class="card-h"><h2 id="td-pt-h">Practice tests</h2><span class="muted small">Students' own choice</span></div>
+          <div id="td-tests" class="td-recent"></div>
+        </section>
         <section class="card" aria-labelledby="td-nt-h">
           <div class="card-h"><h2 id="td-nt-h">Dates and notices</h2></div>
           <div id="td-notices"></div>
@@ -112,7 +119,9 @@ export function mountTeacherDashboard(opts) {
         </section>
       </div>
     </div>
-    <dialog class="sheet-dialog td-sd" id="td-sd" aria-labelledby="sd-h"><div class="sd" id="td-sd-body"></div></dialog>`;
+    <dialog class="sheet-dialog td-sd" id="td-sd" aria-labelledby="sd-h"><div class="sd" id="td-sd-body"></div></dialog>
+    <dialog class="sheet-dialog tt-dialog" id="td-tt" aria-labelledby="tt-h"><div class="dlg-in"></div></dialog>`;
+  /** @type {{ one: (id: string, back: (() => void) | null) => void } | null} */ let testView = null;
 
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (root.querySelector(`#${id}`));
 
@@ -304,6 +313,7 @@ export function mountTeacherDashboard(opts) {
     }
     renderAll();
     const cls = classes.find((c) => c.id === id);
+    mountTests({ card: $('td-tests'), dialog: /** @type {HTMLDialogElement} */ ($('td-tt')), load: () => opts.loadTests(id), open: (t) => opts.loadTest(id, t) }).then((v) => state.classId === id && (testView = v));
     if (cls) mountClassNotices($('td-notices'), cls, !!opts.demo);
   }
 
@@ -338,6 +348,12 @@ export function mountTeacherDashboard(opts) {
       if (seq !== openSeq) return;
       body.innerHTML = renderStudentStats(d, { flag: row?.flag ? FLAG[row.flag] : null });
       wireStudentStats(body);
+      opts.loadTests(state.classId, id).then((ts) => {
+        const el = body.querySelector('#sd-tests');
+        if (seq !== openSeq || !el) return;
+        el.innerHTML = ts.length ? testRows(ts, false) : '<div class="empty">None yet.</div>';
+        el.querySelectorAll('[data-test]').forEach((b) => b.addEventListener('click', () => testView?.one(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.test), null)));
+      }).catch(() => {});
     } catch {
       if (seq !== openSeq) return;
       body.insertAdjacentHTML('beforeend', '<div class="banner banner-error">Their stats could not load. Try again.</div>');

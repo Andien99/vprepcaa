@@ -15,7 +15,7 @@ import { getPrefs, savePrefs } from '../../lib/prefs.js';
 import { listNotices, addNotice, editNotice, removeNotice } from '../../lib/notices.js';
 import { getNote, saveNote, reportQuestion, listReports, resolveReport } from '../../lib/notes.js';
 import { getWork, saveWork, addPhoto, removePhoto, getPhoto, MAX_INK, MAX_PHOTO } from '../../lib/working.js';
-import { listExams, startExam, examSession, answerExam, submitExam, removeExam, markExam, examTakesMark } from '../../lib/exams.js';
+import { listExams, startExam, examSession, answerExam, submitExam, removeExam, markExam, examTakesMark, listClassTests, classTest } from '../../lib/exams.js';
 import { markingSheet, saveMarking, reopenHomework } from '../../lib/marking.js';
 import { listReference, referenceIds, addItem, updateItem, removeItem, saveWorking, getWorking, saveSettings, ReferenceError } from '../../lib/reference.js';
 import { bankSubjects, bankMeta, bankQuestions, setStar, updateQuestion, saveSolution, saveImage, createPaper, createQuestion, createType, updateType, mergeType, updateArea, BankError } from '../../lib/bank.js';
@@ -427,6 +427,10 @@ v1.post('/classes', requireUser, requireTeacher, async (c) => {
 v1.get('/classes/:id/overview', requireUser, prof((c) => buildClassOverview(c.env.DB, c.var.user, c.req.param('id'))));
 /** One student in that class: questions tried and wrong, topics, practice calendar, homework. */
 v1.get('/classes/:id/students/:studentId', requireUser, prof((c) => buildStudentStats(c.env.DB, c.var.user, c.req.param('id'), c.req.param('studentId'))));
+
+/** Practice tests and exams the class's students sat by themselves: ?student=<id> for one student. */
+v1.get('/classes/:id/tests', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), listClassTests(c.env.DB, c.var.user, c.req.param('id'), c.req.query('student') ?? ''))));
+v1.get('/classes/:id/tests/:testId', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), classTest(c.env.DB, c.var.user, c.req.param('id'), c.req.param('testId')))));
 
 // ---- Homework (teachers) ---------------------------------------------------------------
 /** The class's homework, newest first. */

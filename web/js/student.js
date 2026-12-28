@@ -6,10 +6,12 @@
 import { getMe, getDashboard, signOut, finishJoin, joinClass, listSubjects, createClass, normaliseCode, welcomeUrl, getInvites, addInvites, removeInvite, getClassOverview, getStudentStats } from './api/client.js';
 import { renderAccountNav } from './header.js';
 import { mountTeacherDashboard } from './teacher.js';
-import { demoAllowed, demoMe, demoOverview, demoRoster, demoStudentStats } from './demo-teacher.js';
+import { demoAllowed, demoMe, demoOverview, demoRoster, demoStudentStats, demoTests, demoTest } from './demo-teacher.js';
 import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
 import { renderUpcoming } from './notices.js';
 import { getPrefs } from './prefs.js';
+import { renderTestCard } from './test-builder.js';
+import { fetchApi } from './util.js';
 import { planLine, restDayText } from './plan-card.js';
 import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
 import { subjectStyle, defaultColour, setTheme, shade, THEME_SWATCHES, studyDesign, getCovered, setCovered, coveredCount, coveredFrom, hasCovered, hasOldOnboarding } from './subjects.js';
@@ -365,6 +367,7 @@ function pickSubject(d, /** @type {string} */ code) {
   renderHomework(d);
   renderProgress(d);
   renderRecent(d);
+  renderTestCard(d.subjects.find((/** @type {any} */ x) => x.code === code));
 }
 
 // ---- Theme colours: students pick their own colour for each subject ------------------------
@@ -866,6 +869,18 @@ async function refresh() {
         const d = await getStudentStats(classId, studentId);
         if (!d) throw new Error('student stats failed');
         return d;
+      },
+      loadTests: async (classId, studentId = '') => {
+        if (DEMO) return demoTests(classId, studentId);
+        const { status, data } = await fetchApi(`/api/v1/classes/${encodeURIComponent(classId)}/tests${studentId ? `?student=${encodeURIComponent(studentId)}` : ''}`);
+        if (status !== 200) throw new Error('tests failed');
+        return data.tests;
+      },
+      loadTest: async (classId, id) => {
+        if (DEMO) return demoTest(classId, id);
+        const { status, data } = await fetchApi(`/api/v1/classes/${encodeURIComponent(classId)}/tests/${encodeURIComponent(id)}`);
+        if (status !== 200) throw new Error('test failed');
+        return data;
       },
       onRoster: (cls) => openRoster(cls),
       onManage: () => /** @type {HTMLDialogElement} */ ($('classes-dialog')).showModal(),

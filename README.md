@@ -69,6 +69,7 @@ API (`worker/src/lib/bank.js`): `GET /api/v1/bank/subjects|meta|questions`, `PUT
 ## Exams, settings, marking and notices
 
 - `/exams/`: past papers and build-your-own practice exams, with a clock, reading time, extra time and flags. The exam runs on the practice screen (`/practice/?exam=<id>`); nothing is marked until it's handed in.
+- **Practice tests by topic:** "Make a practice test" on the student dashboard builds a test from the topics, number, kind and difficulty the student picks (`web/js/test-builder.js`). It is the same sitting as a practice exam, without a clock by default. Questions in homework that's still open are left out. Teachers see every test and exam their class sat, question by question once handed in (`GET /api/v1/classes/:id/tests`, `web/js/teacher-tests.js`), so a handed-in one can't be deleted.
 - `/settings/`: look (light, dark, match device), text size, less movement, Wattle's tips, subject colours, dashboard panels, own dates, practice and exam options. Saved to `user_preferences` and kept in localStorage so pages open without a flash (`web/js/look.js`, `web/js/prefs.js`).
 - `/marking/?homework=<id>`: a teacher marks saved working by student or by question, returns it or gives it back to redo, and downloads the marks.
 - Working for homework and exams (ink, typed, photos) saves as the student goes and is stored in the private R2 bucket under `w/`.

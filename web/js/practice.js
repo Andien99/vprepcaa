@@ -22,7 +22,8 @@ const TZ = 'Australia/Melbourne';
 const KIND = /** @type {Record<string, string>} */ ({ fix: 'Fix', retrieval: 'Retrieval', strengthen: 'Strengthen', stretch: 'Stretch', new: 'New', similar: 'Similar' });
 const params = new URLSearchParams(location.search);
 const DASH = DEMO_STUDENT ? '/student/?demo=student' : '/student/';
-const EXAMS = () => `/exams/?${new URLSearchParams({ ...(S?.subject?.code ? { subject: S.subject.code } : {}), ...(DEMO_STUDENT ? { demo: 'student' } : {}) })}`;
+/** Where an exam goes back to: a test made on the dashboard goes back there. */
+const EXAMS = () => S?.assignment?.className === 'Practice test' ? DASH : `/exams/?${new URLSearchParams({ ...(S?.subject?.code ? { subject: S.subject.code } : {}), ...(DEMO_STUDENT ? { demo: 'student' } : {}) })}`;
 
 /** @type {any} */ let S = null; // the session from the API
 let idx = 0;
@@ -171,7 +172,7 @@ function renderSetbar() {
     .join('');
   const count = hwView ? /** @type {Record<string, string>} */ ({ review: 'Review', confirm: 'Hand in', results: 'Handed in' })[hwView] : finished ? 'All done' : `${idx + 1} of ${n}`;
   const sub = isEx()
-    ? `Practice exam${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
+    ? `${esc(a.className)}${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
     : a
     ? `${esc(a.className)} · ${a.dueAt ? `${a.overdue && !a.submitted ? 'was due' : 'due'} ${esc(fmtDue(a.dueAt))}` : 'no due date'}${a.submitted ? ' · <b class="ok">Handed in</b>' : ''}`
     : esc(S.title);
@@ -628,7 +629,7 @@ function leave() {
   works?.flush();
   if (exOpen()) {
     $('leave-h').textContent = 'Leave the exam?';
-    /** @type {HTMLElement} */ ($('leave-dlg').querySelector('p')).textContent = S.exam.endsAt ? 'Your answers are saved, but the clock keeps running. If time runs out while you are away, it hands itself in.' : 'Your answers are saved. Come back to it from Exams whenever you like.';
+    /** @type {HTMLElement} */ ($('leave-dlg').querySelector('p')).textContent = S.exam.endsAt ? 'Your answers are saved, but the clock keeps running. If time runs out while you are away, it hands itself in.' : 'Your answers are saved. Come back to it from your dashboard or Exams whenever you like.';
     $('leave-dlg').showModal();
     return;
   }
@@ -1294,7 +1295,7 @@ function hwResults() {
     $('abody').querySelectorAll('[data-open]').forEach((/** @type {HTMLElement} */ b) => b.addEventListener('click', () => go(Number(b.dataset.open))));
   };
   draw();
-  const back = isEx() ? { href: EXAMS(), label: 'Back to exams' } : { href: DASH, label: 'Back to dashboard' };
+  const back = isEx() ? { href: EXAMS(), label: S.assignment.className === 'Practice test' ? 'Back to dashboard' : 'Back to exams' } : { href: DASH, label: 'Back to dashboard' };
   const first = toMark.length ? { q: toMark, label: 'Mark written answers' } : learn.length ? { q: learn, label: 'Learn from mistakes' } : null;
   $('abar').innerHTML = `<a class="btn ghost" href="${back.href}">${back.label}</a><span class="sp"></span>${first ? `<button type="button" class="btn go" id="hw-walk">${first.label}${ICON.arrow}</button>` : `<a class="btn go" href="${back.href}">Done${ICON.arrow}</a>`}`;
   $('hw-walk')?.addEventListener('click', () => {

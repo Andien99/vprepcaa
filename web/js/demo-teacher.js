@@ -329,3 +329,41 @@ export function demoStudentStats(/** @type {string} */ classId, /** @type {strin
     homework,
   };
 }
+
+/** Practice tests and exams the made-up students sat, newest first. */
+export function demoTests(/** @type {string} */ classId, studentId = '', now = Date.now()) {
+  const o = demoOverview(classId, now);
+  const topics = TOPICS[o.class.subjectCode];
+  const out = o.students.flatMap((/** @type {any} */ s, /** @type {number} */ i) => {
+    const r = rng(`tests-${classId}-${i}`);
+    return Array.from({ length: i % 4 === 3 ? 0 : 1 + (i % 3) }, (_, k) => {
+      const a = topics[(i + k) % topics.length];
+      const b = topics[(i + k + 2) % topics.length];
+      const questions = [5, 10, 10, 15][(i + k) % 4];
+      const startedAt = now - Math.round((i * 0.55 + k * 5 + r() * 0.5) * DAY) - 50 * 60_000;
+      const open = i === 2 && k === 0;
+      const toMark = !open && i === 4 && k === 0 ? 2 : 0;
+      const got = open ? 0 : demoMarks(`dt-${i}-${k}`, questions - toMark).reduce((n, x) => n + x, 0);
+      return { id: `dt-${i}-${k}`, studentId: s.id, student: s.name, title: k === 1 ? 'Mixed practice test' : `Practice test: ${a.title} and ${b.title}`, kind: 'test', startedAt, submittedAt: open ? null : startedAt + questions * 110_000, timed: k === 2, questions, score: got, maxScore: questions, toMark, pct: open || toMark ? null : Math.round((100 * got) / questions), topics: [a.title, b.title] };
+    });
+  });
+  return out.filter((/** @type {any} */ t) => !studentId || t.studentId === studentId).sort((/** @type {any} */ a, /** @type {any} */ b) => b.startedAt - a.startedAt);
+}
+/** @returns {number[]} */
+function demoMarks(/** @type {string} */ id, /** @type {number} */ n) {
+  const r = rng(id);
+  const level = 0.45 + r() * 0.45;
+  return Array.from({ length: n }, () => (r() < level ? 1 : 0));
+}
+/** One of them, question by question. */
+export function demoTest(/** @type {string} */ classId, /** @type {string} */ id) {
+  const t = /** @type {any} */ (demoTests(classId).find((/** @type {any} */ x) => x.id === id));
+  const marks = demoMarks(id, t.questions - t.toMark);
+  const items = Array.from({ length: t.questions }, (_, i) => {
+    const mc = i < t.questions * 0.7;
+    const got = marks[i] ?? null;
+    const answer = 'ABCD'[(i * 3 + 1) % 4];
+    return { id: `${id}-${i}`, ref: `Demo question ${i + 1}`, topic: t.topics[i % 2], format: mc ? 'multiple_choice' : 'short_answer', of: 1, got, chose: mc ? (got ? answer : 'ABCD'[(i * 3 + 2) % 4]) : null, answer: mc ? answer : null };
+  });
+  return { test: t, items };
+}
