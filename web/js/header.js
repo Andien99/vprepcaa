@@ -90,6 +90,7 @@ function accountMenu(/** @type {HTMLButtonElement} */ button, /** @type {any} */
     m.append(a);
   };
   link('Settings', `/settings/${demo}`);
+  if (me.plus?.on && me.role === 'student') link('vprepcaa Plus', `/plus/${demo}`);
   if (!demo) link('Edit profile', `/welcome/?next=${encodeURIComponent(location.pathname + location.search)}`);
   link('Privacy', '/privacy');
   const out = document.createElement('button');

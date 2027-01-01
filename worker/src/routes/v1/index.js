@@ -19,6 +19,8 @@ import { listExams, startExam, examSession, answerExam, submitExam, removeExam, 
 import { nextQuestions, myRuns } from '../../lib/nonstop.js';
 import { markingSheet, saveMarking, reopenHomework } from '../../lib/marking.js';
 import { listReference, referenceIds, addItem, updateItem, removeItem, saveWorking, getWorking, saveSettings, ReferenceError } from '../../lib/reference.js';
+import { plusFor, requirePlus, billingPage, startCheckout, openPortal, handleEvent, listBillingClasses, setClassIncluded, BillingError } from '../../lib/billing.js';
+import { readWebhook, StripeError } from '../../lib/stripe.js';
 import { bankSubjects, bankMeta, bankQuestions, setStar, updateQuestion, saveSolution, saveImage, createPaper, createQuestion, createType, updateType, mergeType, updateArea, BankError } from '../../lib/bank.js';
 
 /**
@@ -72,8 +74,8 @@ v1.get('/me', requireUser, async (c) => {
   const user = c.var.user;
   c.header('Cache-Control', 'no-store');
   const joined = user.role === 'student' ? await claimInvites(c.env.DB, user.id, user.email) : [];
-  const [classes, profile, prefs] = await Promise.all([listMyClasses(getDb(c.env), user.id), getProfile(c.env.DB, user.id), getPrefs(c.env.DB, user.id)]);
-  return c.json({ ...user, profile, prefs, onboarded: profile.onboarded, classes, joinedByEmail: joined });
+  const [classes, profile, prefs, plus] = await Promise.all([listMyClasses(getDb(c.env), user.id), getProfile(c.env.DB, user.id), getPrefs(c.env.DB, user.id), plusFor(c.env, user)]);
+  return c.json({ ...user, profile, prefs, plus, onboarded: profile.onboarded, classes, joinedByEmail: joined });
 });
 
 /** Runs a profile/invite handler, turning ProfileError into a JSON error response. */
@@ -133,7 +135,7 @@ const practice = (/** @type {(c: any) => Promise<any>} */ fn) => async (/** @typ
     return c.json(await fn(c));
   } catch (e) {
     // Reading a student's working checks the teacher's class, which answers with a ProfileError.
-    if (e instanceof PracticeError || e instanceof ProfileError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
+    if (e instanceof PracticeError || e instanceof ProfileError || e instanceof BillingError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
     throw e;
   }
 };
@@ -149,7 +151,10 @@ v1.get(
     c.header('Cache-Control', 'no-store');
     if (c.var.user.role !== 'student') throw new PracticeError(403, 'students_only');
     const q = c.req.query();
-    if (q.mode === 'nonstop') return nextQuestions(c.env.DB, c.var.user, q);
+    if (q.mode === 'nonstop') {
+      await requirePlus(c.env, c.var.user, 'nonstop');
+      return nextQuestions(c.env.DB, c.var.user, q);
+    }
     return buildSession(c.env.DB, c.var.user, { mode: q.mode ?? '', subject: q.subject, chapter: q.chapter, assignment: q.assignment, ids: q.ids });
   }),
 );
@@ -221,7 +226,11 @@ v1.post(
 /** Papers the student can sit, areas for a custom exam, and past goes: ?subject=GEN34 */
 v1.get('/exams', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), listExams(c.env.DB, c.var.user, c.req.query('subject') ?? ''))));
 /** Starts one: { subject, paperId | custom: { minutes, areas, format, fresh }, timed, reading, extra }. */
-v1.post('/exams', sameOrigin, requireUser, practice(async (c) => startExam(c.env.DB, c.var.user, await c.req.json().catch(() => ({})))));
+v1.post('/exams', sameOrigin, requireUser, practice(async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  if (!b?.paperId) await requirePlus(c.env, c.var.user, 'custom_exam');
+  return startExam(c.env.DB, c.var.user, b);
+}));
 v1.get('/exams/:id', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), examSession(c.env.DB, c.var.user, c.req.param('id')))));
 /** A choice or a flag: { questionId, selectedOption?, flagged? }. */
 v1.put('/exams/:id/answer', sameOrigin, requireUser, practice(async (c) => answerExam(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
@@ -255,6 +264,39 @@ v1.put('/questions/:id/note', sameOrigin, requireUser, practice(async (c) => sav
 v1.post('/questions/:id/report', sameOrigin, requireUser, practice(async (c) => reportQuestion(c.env.DB, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
 v1.get('/reports', requireUser, practice((c) => (c.header('Cache-Control', 'no-store'), listReports(c.env.DB, c.var.user))));
 v1.post('/reports/:id/resolve', sameOrigin, requireUser, practice((c) => resolveReport(c.env.DB, c.var.user, c.req.param('id'))));
+
+// ---- vprepcaa Plus (the subscription) ------------------------------------------------------------
+
+/** Runs a billing handler, turning its errors into JSON. Stripe's own message stays in the log. */
+const bill = (/** @type {(c: any) => Promise<any>} */ fn) => async (/** @type {any} */ c) => {
+  try {
+    c.header('Cache-Control', 'no-store');
+    return c.json(await fn(c));
+  } catch (e) {
+    if (e instanceof BillingError) return c.json({ error: e.code }, /** @type {any} */ (e.status));
+    if (!(e instanceof StripeError)) throw e;
+    console.error('billing: stripe', e.status, e.code, e.message);
+    return c.json({ error: 'payment_unavailable' }, 502);
+  }
+};
+const siteOrigin = (/** @type {any} */ c) => new URL(c.env.BETTER_AUTH_URL || c.req.url).origin;
+
+/** Whether billing is on, whether the user has Plus and why, their subscription, and the prices. */
+v1.get('/billing', requireUser, bill((c) => billingPage(c.env, c.var.user)));
+/** Starts Stripe Checkout: { interval: 'month' | 'year' } -> { url }. */
+v1.post('/billing/checkout', sameOrigin, requireUser, bill(async (c) => startCheckout(c.env, c.var.user, await c.req.json().catch(() => ({})), siteOrigin(c))));
+/** Stripe's page for the card, invoices and cancelling -> { url }. */
+v1.post('/billing/portal', sameOrigin, requireUser, bill((c) => openPortal(c.env, c.var.user, siteOrigin(c))));
+/** Which classes cover Plus for their students (admins). */
+v1.get('/billing/classes', requireUser, bill((c) => listBillingClasses(c.env, c.var.user)));
+v1.put('/billing/classes/:id', sameOrigin, requireUser, bill(async (c) => setClassIncluded(c.env, c.var.user, c.req.param('id'), await c.req.json().catch(() => ({})))));
+/** Called by Stripe, not by a browser: the signature is the sign-in. */
+v1.post('/billing/webhook', async (c) => {
+  if (!c.env.STRIPE_SECRET_KEY || !c.env.STRIPE_WEBHOOK_SECRET) return c.json({ error: 'billing_off' }, 503);
+  const event = await readWebhook(await c.req.text(), c.req.header('Stripe-Signature'), c.env.STRIPE_WEBHOOK_SECRET);
+  if (!event?.id) return c.json({ error: 'bad_signature' }, 400);
+  return bill(async () => ({ received: true, ...(await handleEvent(c.env, event)) }))(c);
+});
 
 // ---- Question bank (the Notion bank design) -----------------------------------------
 

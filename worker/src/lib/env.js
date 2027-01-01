@@ -8,5 +8,10 @@
  * @property {string} BETTER_AUTH_SECRET
  * @property {string} GOOGLE_CLIENT_ID
  * @property {string} GOOGLE_CLIENT_SECRET
+ * @property {string} [BILLING] "on" turns the vprepcaa Plus paywall on (worker/src/lib/billing.js).
+ * @property {string} [STRIPE_PRICE_MONTH] Stripe price id (price_...) for paying monthly.
+ * @property {string} [STRIPE_PRICE_YEAR] Stripe price id for paying yearly.
+ * @property {string} [STRIPE_SECRET_KEY]
+ * @property {string} [STRIPE_WEBHOOK_SECRET]
  */
 export {};

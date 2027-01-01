@@ -5,7 +5,7 @@
  * @typedef {{ name: string, subjectName: string, schoolName: string | null, academicYear: number }} PublicClass
  * @typedef {{ id: string, name: string, academicYear: number, subjectName: string, myRole: 'teacher' | 'student', joinCode: string | null, studentCount: number | null }} MyClass
  * @typedef {{ firstName: string | null, lastName: string | null, schoolName: string | null, yearLevel: number | null, subjects: string[], onboarded: boolean }} Profile
- * @typedef {{ id: string, name: string, email: string, image: string | null, role: string, classes: MyClass[], profile: Profile, onboarded: boolean, joinedByEmail: { id: string, name: string }[] }} Me
+ * @typedef {{ id: string, name: string, email: string, image: string | null, role: string, classes: MyClass[], profile: Profile, onboarded: boolean, plus?: { on: boolean, has: boolean, via: string | null }, joinedByEmail: { id: string, name: string }[] }} Me
  * @typedef {{ id: string, email: string, joined: boolean, joinedAt: number | null, studentName: string | null }} Invite
  * @typedef {{ id: string, name: string, email: string, yearLevel: number | null, joinedAt: number, via: 'email' | 'code' }} RosterStudent
  * @typedef {{ id: string, code: string, name: string }} Subject

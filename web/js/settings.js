@@ -6,7 +6,8 @@ import { demoAllowed, demoMe } from './demo-teacher.js';
 import { getPrefs, setPrefs, watchSaving, resetPrefs, EXTRA_TIME } from './prefs.js';
 import { subjectStyle, defaultColour, setTheme, THEME_SWATCHES } from './subjects.js';
 import { isQuiet, setQuiet, mountDemoPanel } from './wattle.js';
-import { $, esc, dayKey, fmtDay, daysTo, inDays, toast, fetchApi } from './util.js';
+import { PLUS_DEMO_LINKS } from './plus-gate.js';
+import { $, esc, plural, dayKey, fmtDay, daysTo, inDays, toast, fetchApi } from './util.js';
 
 const DEMO_TEACHER = new URLSearchParams(location.search).get('demo') === 'teacher' && demoAllowed();
 /** @type {any} */ let me = null;
@@ -34,7 +35,8 @@ function render() {
     ${student() ? sw('tips', !isQuiet(), 'Tips from Wattle', 'Wattle speaks up when you look stuck or hit a milestone. Never during an exam.') : ''}
   </section>`;
   if (!student()) {
-    $('settings').innerHTML = `<div class="set-grid one">${look}${account()}</div>`;
+    $('settings').innerHTML = `<div class="set-grid one">${look}${me.role === 'admin' ? '<section class="card" id="s-plus" aria-labelledby="s-plus-h" hidden></section>' : ''}${account()}</div>`;
+    if (me.role === 'admin' && !DEMO_TEACHER) plusClasses();
     return wire();
   }
   $('settings').innerHTML = `<div class="set-grid">
@@ -63,6 +65,7 @@ function render() {
 }
 const account = () => `<section class="card" aria-labelledby="s-acc"><h2 id="s-acc">Account</h2>
   ${me.id.startsWith('demo-') ? '' : `<a class="set-row link" href="/welcome/?next=/settings/"><span><b>${esc(me.name)}</b><small>${esc(me.email)} · edit your name, school and subjects</small></span><span aria-hidden="true">→</span></a>`}
+  ${me.plus?.on && student() ? `<a class="set-row link" href="/plus/${DEMO_STUDENT ? '?demo=student' : ''}"><span><b>vprepcaa Plus</b><small>${me.plus.via === 'class' ? 'Included with your class' : me.plus.has ? 'You have Plus. Change your card, see invoices or cancel' : 'Non-stop practice and build-your-own exams'}</small></span><span aria-hidden="true">→</span></a>` : ''}
   <div class="set-row"><span><b>Start again</b><small>Puts every setting back to how it came. Your colours, dates and work stay.</small></span><button type="button" class="btn btn-secondary btn-small" id="s-reset">Reset</button></div></section>`;
 
 function colours() {
@@ -83,6 +86,29 @@ function dates() {
   $('s-date-list').innerHTML = list.length
     ? `<ul class="up-list">${list.map((d) => `<li style="--sc:${d.subject ? subjectStyle(d.subject).colour : 'var(--accent-fill)'}"><span class="up-d"><b>${fmtDay(d.date, { day: 'numeric' })}</b>${fmtDay(d.date, { month: 'short' })}</span><span class="up-t"><b>${esc(d.title)}</b><small>${d.subject ? `${esc(subjectStyle(d.subject).short)} · ` : ''}${inDays(daysTo(d.date))}</small></span><button type="button" class="up-x" data-rm="${esc(d.id)}" aria-label="Remove ${esc(d.title)}">×</button></li>`).join('')}</ul>`
     : '';
+}
+
+/** Admins: which classes cover Plus for their students. Only there while the paywall is on. */
+async function plusClasses() {
+  const { status, data } = await fetchApi('/api/v1/billing/classes');
+  if (status !== 200 || !data.on) return;
+  const el = $('s-plus');
+  const draw = (/** @type {any[]} */ list) => {
+    el.innerHTML = `<h2 id="s-plus-h">vprepcaa Plus</h2><p class="muted small">Students in a class that's switched on get Plus free. In the others they subscribe themselves, unless another of their classes is on.</p>${
+      list.length ? list.map((c) => `<label class="set-row switch"><span><b>${esc(c.name)}</b><small>${c.academicYear} · ${plural(c.students, 'student')}</small></span><input type="checkbox" data-plus-class="${esc(c.id)}" ${c.included ? 'checked' : ''}><i></i></label>`).join('') : '<p class="muted">No classes yet.</p>'
+    }`;
+    el.hidden = false;
+  };
+  draw(data.classes);
+  el.addEventListener('change', async (/** @type {any} */ e) => {
+    const box = e.target;
+    box.disabled = true;
+    const r = await fetchApi(`/api/v1/billing/classes/${encodeURIComponent(box.dataset.plusClass)}`, { method: 'PUT', body: JSON.stringify({ included: box.checked }) });
+    if (r.status === 200) return draw(r.data.classes);
+    box.disabled = false;
+    box.checked = !box.checked;
+    toast('That did not save. Check your connection and try again.', false);
+  });
 }
 
 let wired = false;
@@ -147,7 +173,7 @@ async function start() {
     me = DEMO_STUDENT ? demoStudentMe : demoMe;
     renderAccountNav(me);
     subjects = [{ code: 'GEN34', name: 'General Mathematics Units 3&4' }, { code: 'MM34', name: 'Mathematical Methods Units 3&4' }];
-    if (DEMO_STUDENT) mountDemoPanel({ title: 'Preview: settings', note: 'No sign-in. What you change stays in this browser.', links: [{ label: 'Dashboard', href: '/student/?demo=student' }, { label: 'Practice set', href: '/practice/?demo=student' }, { label: 'Exams', href: '/exams/?demo=student' }] });
+    if (DEMO_STUDENT) mountDemoPanel({ title: 'Preview: settings', note: 'No sign-in. What you change stays in this browser.', links: [{ label: 'Dashboard', href: '/student/?demo=student' }, { label: 'Practice set', href: '/practice/?demo=student' }, { label: 'Exams', href: '/exams/?demo=student' }, ...PLUS_DEMO_LINKS] });
   } else {
     me = await initHeader();
     if (!me) return location.replace('/?next=/settings/');

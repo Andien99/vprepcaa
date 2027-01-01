@@ -922,3 +922,43 @@ export const practiceRuns = sqliteTable(
   },
   (t) => [index('ix_practice_runs_user').on(t.userId, t.subjectId, t.startedAt)],
 );
+
+// The vprepcaa Plus subscription (migration 0016). Stripe is the source of truth; these are copies.
+export const billingCustomers = sqliteTable(
+  'billing_customers',
+  {
+    userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+    stripeCustomerId: text('stripe_customer_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('ux_billing_customers_stripe').on(t.stripeCustomerId)],
+);
+
+export const billingSubscriptions = sqliteTable(
+  'billing_subscriptions',
+  {
+    id: text('id').primaryKey(), // Stripe's sub_...
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    status: text('status').notNull(),
+    interval: text('interval'),
+    amount: integer('amount'), // cents
+    currency: text('currency'),
+    currentPeriodEnd: integer('current_period_end'),
+    cancelAt: integer('cancel_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('ix_billing_subscriptions_user').on(t.userId, t.status)],
+);
+
+export const billingEvents = sqliteTable('billing_events', {
+  id: text('id').primaryKey(), // Stripe's evt_...
+  type: text('type').notNull(),
+  receivedAt: integer('received_at', { mode: 'timestamp_ms' }).notNull().default(now),
+});
+
+/** Classes whose students subscribe themselves. A class not listed covers its students. */
+export const billingPaidClasses = sqliteTable('billing_paid_classes', {
+  classId: text('class_id').primaryKey().references(() => classes.id, { onDelete: 'cascade' }),
+  createdAt: createdAt(),
+});

@@ -14,6 +14,7 @@ import { renderAccountNav } from './header.js';
 import { DEMO_STUDENT, demoStudentMe, demoApi, demoHomeworkReset, demoHomeworkFill } from './demo-student.js';
 import { WorkStore, mountWorkTools, showWork, hasWork } from './working.js';
 import { getPrefs } from './prefs.js';
+import { plusCard } from './plus-gate.js';
 import { openPicker, pickQuery, savePick, topicLabel, NONE } from './nonstop.js';
 import { subjectStyle, shade } from './subjects.js';
 import { nudge, closeNudge, emptyState, reactionHTML, reactionFor, mountDemoPanel, wattleImg } from './wattle.js';
@@ -1550,9 +1551,9 @@ async function load(/** @type {number | null} */ at = null, toResults = false) {
   const examId = params.get('exam');
   const { status, data } = await api(examId ? `/api/v1/exams/${encodeURIComponent(examId)}` : `/api/v1/practice/session?${q}`);
   if (status !== 200) {
-    const msg = /** @type {Record<string, string>} */ ({ students_only: 'Practice sets are for student accounts.', chapter_locked: "Your teacher hasn't opened this area of study yet.", not_found: "That set doesn't exist or isn't open yet." })[data.error] ?? 'This set could not load.';
+    const msg = /** @type {Record<string, string>} */ ({ students_only: 'Practice sets are for student accounts.', chapter_locked: "Your teacher hasn't opened this area of study yet.", not_found: "That set doesn't exist or isn't open yet.", plus_required: 'Non-stop practice' })[data.error] ?? 'This set could not load.';
     $('setbar').innerHTML = `<a class="btn btn-secondary btn-small" href="${DASH}">← Dashboard</a><div class="ti"><h1>${esc(msg)}</h1></div>`;
-    $('qcard').innerHTML = '';
+    $('qcard').innerHTML = data.error === 'plus_required' ? plusCard('Non-stop practice is part of vprepcaa Plus.') : '';
     $('abody').innerHTML = '';
     return;
   }

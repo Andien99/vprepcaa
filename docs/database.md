@@ -305,6 +305,10 @@ One per student per assignment (`UNIQUE (assignment_id, student_id)`).
 - A trigger allows only students enrolled in the assignment's class to start one.
 - **Relationships**: `assignment_id → assignments` and `student_id → users` (both `CASCADE`), `marked_by → users` (`SET NULL`).
 
+### vprepcaa Plus (migration 0016)
+
+`billing_customers`, `billing_subscriptions`, `billing_events` and `billing_paid_classes`. Read only while the paywall is on. See [billing.md](billing.md).
+
 ### Exams, working, notices and settings (migration 0014)
 
 - `user_preferences`: one JSON row of settings for each user.

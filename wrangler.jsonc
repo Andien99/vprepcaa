@@ -23,11 +23,15 @@
   "r2_buckets": [
     { "binding": "CONTENT", "bucket_name": "vprepcaa-content" }
   ],
-  // Public values only. Secrets (GOOGLE_CLIENT_SECRET, BETTER_AUTH_SECRET) are set in the
-  // Cloudflare dashboard and never committed.
+  // Public values only. Secrets (GOOGLE_CLIENT_SECRET, BETTER_AUTH_SECRET, STRIPE_SECRET_KEY,
+  // STRIPE_WEBHOOK_SECRET) are set in the Cloudflare dashboard and never committed.
   "vars": {
     "BETTER_AUTH_URL": "https://vprepcaa.com",
-    "GOOGLE_CLIENT_ID": "664348467235-fu2jq5sqeknt1q427r5ass1f4tba5mqc.apps.googleusercontent.com"
+    "GOOGLE_CLIENT_ID": "664348467235-fu2jq5sqeknt1q427r5ass1f4tba5mqc.apps.googleusercontent.com",
+    // vprepcaa Plus (docs/billing.md). "off": everything is free and nobody can be charged.
+    "BILLING": "off",
+    "STRIPE_PRICE_MONTH": "",
+    "STRIPE_PRICE_YEAR": ""
   },
   // Branch Previews (Workers Builds runs `npx wrangler preview` for non-main branches).
   // They never touch production data: separate D1 database and R2 bucket. Apply migrations

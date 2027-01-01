@@ -5,6 +5,7 @@ import { DEMO_STUDENT, demoStudentMe, demoApi } from './demo-student.js';
 import { getPrefs, setPrefs, EXTRA_TIME } from './prefs.js';
 import { subjectStyle, areaLabel } from './subjects.js';
 import { emptyState, mountDemoPanel } from './wattle.js';
+import { needsPlus, plusCard, PLUS_DEMO_LINKS } from './plus-gate.js';
 import { $, esc, plural, fmtDay, dayKey, toast, fetchApi } from './util.js';
 
 const api = DEMO_STUDENT ? demoApi : fetchApi;
@@ -13,6 +14,7 @@ const runUrl = (/** @type {string} */ id) => `/practice/?exam=${encodeURICompone
 /** @type {{ code: string, name: string }[]} */ let subjects = [];
 let code = '';
 /** @type {any} */ let D = null;
+/** Building your own exam needs Plus, and this student hasn't got it. */ let locked = false;
 const custom = { minutes: 30, format: 'any', areas: /** @type {string[]} */ ([]), fresh: true };
 
 const mins = (/** @type {number} */ m) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`);
@@ -71,6 +73,10 @@ function render() {
 
 function renderCustom() {
   const f = $('ex-custom');
+  if (locked) {
+    f.innerHTML = plusCard('Choose how long, which areas of study and what kind of questions, and get a fresh exam each time. Part of vprepcaa Plus. Past papers stay free.');
+    return;
+  }
   const chip = (/** @type {string} */ name, /** @type {any} */ v, /** @type {string} */ label, /** @type {boolean} */ on, type = 'radio') => `<label class="chip"><input type="${type}" name="${name}" value="${esc(v)}" ${on ? 'checked' : ''}><span>${esc(label)}</span></label>`;
   f.innerHTML = `
     <fieldset><legend>How long</legend><div class="chips">${D.custom.minutes.map((/** @type {number} */ m) => chip('minutes', m, mins(m), m === custom.minutes)).join('')}</div></fieldset>
@@ -125,7 +131,7 @@ function startDialog(/** @type {any} */ paper) {
     const { status, data } = await api('/api/v1/exams', { method: 'POST', body: JSON.stringify({ subject: code, ...(paper ? { paperId: paper.id } : { custom }), timed, reading, extra }) });
     if (status === 200) return void (location.href = runUrl(data.id));
     $('st-go').disabled = false;
-    $('st-err').textContent = data.error === 'no_questions' ? 'No questions fit those choices. Try a longer exam or more areas of study.' : 'It did not start. Check your connection and try again.';
+    $('st-err').textContent = data.error === 'plus_required' ? 'Building your own exam is part of vprepcaa Plus.' : data.error === 'no_questions' ? 'No questions fit those choices. Try a longer exam or more areas of study.' : 'It did not start. Check your connection and try again.';
   };
   $('start-dlg').showModal();
 }
@@ -170,7 +176,8 @@ async function load(/** @type {string} */ c) {
 async function start() {
   if (DEMO_STUDENT) {
     renderAccountNav(/** @type {any} */ (demoStudentMe));
-    mountDemoPanel({ title: 'Preview: exams', note: 'Made-up papers and results, no sign-in. Exams you start stay in this tab.', links: [{ label: 'Dashboard', href: '/student/?demo=student' }, { label: 'Exams', href: '/exams/?demo=student' }, { label: 'Settings', href: '/settings/?demo=student' }] });
+    mountDemoPanel({ title: 'Preview: exams', note: 'Made-up papers and results, no sign-in. Exams you start stay in this tab.', links: [{ label: 'Dashboard', href: '/student/?demo=student' }, { label: 'Exams', href: '/exams/?demo=student' }, { label: 'Settings', href: '/settings/?demo=student' }, ...PLUS_DEMO_LINKS] });
+    locked = needsPlus(demoStudentMe);
     subjects = [{ code: 'GEN34', name: 'General Mathematics Units 3&4' }];
     return load('GEN34');
   }
@@ -181,6 +188,7 @@ async function start() {
     document.querySelector('.ex-side')?.remove();
     return;
   }
+  locked = needsPlus(me);
   const { status, data } = await api('/api/v1/dashboard');
   subjects = status === 200 ? data.subjects.map((/** @type {any} */ s) => ({ code: s.code, name: s.name })) : [];
   if (!subjects.length) {

@@ -11,6 +11,7 @@ import { DEMO_STUDENT, demoStudentMe, demoDashboard } from './demo-student.js';
 import { renderUpcoming } from './notices.js';
 import { getPrefs } from './prefs.js';
 import { renderNonstopCard } from './nonstop.js';
+import { needsPlus, PLUS_DEMO_LINKS } from './plus-gate.js';
 import { fetchApi } from './util.js';
 import { planLine, restDayText } from './plan-card.js';
 import { wattleImg, emptyState, nudge, nudgeOpen, isQuiet, setQuiet, seen, markSeen, forget, mountDemoPanel } from './wattle.js';
@@ -367,7 +368,7 @@ function pickSubject(d, /** @type {string} */ code) {
   renderHomework(d);
   renderProgress(d);
   renderRecent(d);
-  renderNonstopCard(d.subjects.find((/** @type {any} */ x) => x.code === code));
+  renderNonstopCard(d.subjects.find((/** @type {any} */ x) => x.code === code), needsPlus(me));
 }
 
 // ---- Theme colours: students pick their own colour for each subject ------------------------
@@ -908,6 +909,7 @@ async function main() {
         { label: 'Practice set', href: '/practice/?demo=student' },
         { label: 'Homework set', href: '/practice/?demo=student&set=homework' },
         { label: 'Practice exams', href: '/exams/?demo=student' },
+        ...PLUS_DEMO_LINKS,
         { label: 'Settings', href: '/settings/?demo=student' },
         { label: 'Daily questions set-up', href: '/welcome/daily/?demo=student' },
       ],

@@ -15,7 +15,20 @@ const ymd = (/** @type {number} */ ms) => new Intl.DateTimeFormat('en-CA', { tim
 const utc = (/** @type {string} */ d) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
 const addDays = (/** @type {string} */ d, /** @type {number} */ n) => new Date(utc(d) + n * DAY).toISOString().slice(0, 10);
 
+/** The paywall, off unless ?plan=free (no Plus) or ?plan=plus is in the address. Kept for the tab, so links between pages keep it; ?plan=off puts it back. */
+function demoPlus() {
+  let plan = new URLSearchParams(location.search).get('plan');
+  try {
+    if (plan) sessionStorage.setItem('vp-demo-plan', plan);
+    plan ??= sessionStorage.getItem('vp-demo-plan');
+  } catch {
+    /* private mode */
+  }
+  return plan === 'free' ? { on: true, has: false, via: null } : plan === 'plus' ? { on: true, has: true, via: 'subscription' } : { on: false, has: true, via: null };
+}
+
 export const demoStudentMe = {
+  plus: demoPlus(),
   id: 'demo-student', name: 'Lena Nguyen', email: 'student@example.test', image: null, role: 'student', onboarded: true, joinedByEmail: [],
   classes: [
     { id: 'demo-gen', name: '12GEN-A', academicYear: 2026, subjectName: 'General Mathematics Units 3&4', myRole: 'student', joinCode: null, studentCount: null },

@@ -77,6 +77,10 @@ API (`worker/src/lib/bank.js`): `GET /api/v1/bank/subjects|meta|questions`, `PUT
 - Teachers post SAC dates, exam dates and notices from their dashboard; students see them under "Coming up". Reported questions appear on the question bank for people who can edit them.
 - Previews without signing in (branch previews and localhost only): add `?demo=student` or `?demo=teacher`; marking is `/marking/?homework=demo-hw0&demo=teacher`.
 
+## vprepcaa Plus
+
+A subscription paywall for non-stop practice and build-your-own exams, **switched off** (`BILLING` in `wrangler.jsonc`). Who has it, how it works and how to switch it on: [docs/billing.md](docs/billing.md).
+
 ## Database
 
 ```

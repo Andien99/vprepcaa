@@ -4,6 +4,7 @@
 import { DEMO_STUDENT, demoApi } from './demo-student.js';
 import { demoTopics } from './demo-exams.js';
 import { $, esc, plural, fmtDay, dayKey, fetchApi } from './util.js';
+import { plusUrl } from './plus-gate.js';
 
 /** @typedef {{ topics: string[], format: string, level: string }} Pick topics: [] means all of them */
 
@@ -42,8 +43,8 @@ export function topicLabel(/** @type {any} */ s, /** @type {string[]} */ ids) {
 /** @type {Map<string, any[]>} */ const runs = new Map();
 let shown = '';
 
-/** @param {any} s the dashboard's subject, with its chapters and topics */
-export async function renderNonstopCard(s) {
+/** @param {any} s the dashboard's subject, with its chapters and topics @param {boolean} locked needs Plus */
+export async function renderNonstopCard(s, locked = false) {
   shown = s?.code ?? '';
   $('nonstop-card').hidden = !s;
   if (!s) return;
@@ -67,10 +68,10 @@ export async function renderNonstopCard(s) {
   const draw = () => {
     const last = lastPick(s.code);
     const past = (runs.get(s.code) ?? []).slice(0, 2);
-    $('nonstop-body').innerHTML = `<div class="ns-go"><p>${!open ? 'This opens once your teacher opens an area of study.' : last ? `<b>${esc(topicLabel(s, last.topics))}</b><small>What you picked last time</small>` : 'Pick topics and questions keep coming until you stop.'}</p>
-      ${last && open ? '<span class="row-gap"><button type="button" class="linklike" id="ns-choose">Change topics</button><button type="button" class="btn btn-small" id="ns-again">Keep going</button></span>' : `<button type="button" class="btn btn-small" id="ns-choose" ${open ? '' : 'disabled'}>Choose topics</button>`}</div>
+    $('nonstop-body').innerHTML = `<div class="ns-go"><p>${locked ? 'Pick topics and questions keep coming until you stop. Part of vprepcaa Plus.' : !open ? 'This opens once your teacher opens an area of study.' : last ? `<b>${esc(topicLabel(s, last.topics))}</b><small>What you picked last time</small>` : 'Pick topics and questions keep coming until you stop.'}</p>
+      ${locked ? `<a class="btn btn-small" href="${plusUrl()}">See Plus</a>` : last && open ? '<span class="row-gap"><button type="button" class="linklike" id="ns-choose">Change topics</button><button type="button" class="btn btn-small" id="ns-again">Keep going</button></span>' : `<button type="button" class="btn btn-small" id="ns-choose" ${open ? '' : 'disabled'}>Choose topics</button>`}</div>
       ${past.length ? `<ul class="ns-past">${past.map((x) => `<li><span>${esc(x.title)}</span><small>${plural(x.questions, 'question')}, ${fmtDay(dayKey(x.startedAt), { day: 'numeric', month: 'short' })}</small><b>${x.pct}%</b></li>`).join('')}</ul>` : ''}`;
-    $('ns-choose').addEventListener('click', choose);
+    $('ns-choose')?.addEventListener('click', choose);
     $('ns-again')?.addEventListener('click', () => start(last));
   };
   draw();
